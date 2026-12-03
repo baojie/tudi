@@ -13,6 +13,9 @@
   `~/.config/tudi/remote.toml` configures the accounts (detected
   automatically when absent). The header-bar folder-remote button and
   `tudi --remote` still switch to the pane.
+- Remote listings are cached for five minutes; F5 (or the pane's Reload
+  button) clears the cache and refetches the current tree node and pane.
+  Remote folders use the local folder icon in purple.
 - Showing hidden files (`Ctrl+H`, the eye button) is remembered for new
   windows and the next start.
 - The folder tree no longer reopens the folders expanded in the last

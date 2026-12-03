@@ -631,3 +631,22 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   identity in the cache includes provider and account, so equal bucket
   names do not collide. `remote.toml` accounts now carry `kind` and
   either `profile` (oss/aws) or `remote` (rclone).
+
+## ADR-036: Remote listings are cached for five minutes; F5 refetches
+
+- **Context.** Expanding an account or bucket, and selecting a bucket or
+  prefix, each cost one provider round trip; going back and forth repeated
+  the same calls. The maintainer asked for a short-lived directory cache
+  and an explicit forced refresh.
+- **Decision.** Cache account bucket lists and listing pages (keyed by
+  provider, account, bucket, prefix and continuation token) for five
+  minutes in memory, at most 128 pages (the oldest is evicted first).
+  Failures are not cached, so a retry always goes out. F5 while the remote
+  pane is shown, or the pane's Reload button, clears every cached listing,
+  re-lists the selected expanded tree node and reloads the pane's current
+  level.
+- **Consequences.** Re-visiting a bucket or folder within five minutes is
+  instant and costs no API calls; changes made elsewhere can be up to five
+  minutes stale until F5. The cache is per window and dies with it; it
+  holds names, sizes and dates, not file contents. Bucket totals
+  (`GetBucketStat`) are cached for the window's lifetime, not by this TTL.

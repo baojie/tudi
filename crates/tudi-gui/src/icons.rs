@@ -106,6 +106,8 @@ mod imp {
     pub struct FileIcon {
         pub kind: Cell<Kind>,
         pub link: Cell<bool>,
+        /// Remote entries use the same shapes in another colour.
+        pub remote: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -138,7 +140,7 @@ mod imp {
             snapshot.scale(size / 16.0, size / 16.0);
             let dark = adw::StyleManager::default().is_dark();
             match self.kind.get() {
-                Kind::Folder => draw_folder(snapshot),
+                Kind::Folder => draw_folder(snapshot, self.remote.get()),
                 Kind::File(c) => draw_page(snapshot, dark, c, false),
                 Kind::Executable => draw_page(snapshot, dark, Category::Plain, true),
             }
@@ -179,6 +181,15 @@ impl FileIcon {
             self.queue_draw();
         }
     }
+
+    /// Draw the folder in the remote colour (purple instead of blue).
+    pub fn set_remote(&self, remote: bool) {
+        let imp = self.imp();
+        if imp.remote.get() != remote {
+            imp.remote.set(remote);
+            self.queue_draw();
+        }
+    }
 }
 
 fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> gsk::Path {
@@ -190,7 +201,20 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> gsk::Path {
     b.to_path()
 }
 
-fn draw_folder(s: &gtk::Snapshot) {
+fn draw_folder(s: &gtk::Snapshot, remote: bool) {
+    let (back_col, top_col, bottom_col) = if remote {
+        (
+            rgba(0x6f5bd0, 1.0),
+            rgba(0xc3b6f7, 1.0),
+            rgba(0x927de6, 1.0),
+        )
+    } else {
+        (
+            rgba(0x3d8fd6, 1.0),
+            rgba(0x8ccaf7, 1.0),
+            rgba(0x5fb0ee, 1.0),
+        )
+    };
     // Back panel with the tab.
     let back = gsk::PathBuilder::new();
     back.move_to(1.5, 3.6);
@@ -203,11 +227,7 @@ fn draw_folder(s: &gtk::Snapshot) {
     back.line_to(14.5, 12.5);
     back.line_to(1.5, 12.5);
     back.close();
-    s.append_fill(
-        &back.to_path(),
-        gsk::FillRule::Winding,
-        &rgba(0x3d8fd6, 1.0),
-    );
+    s.append_fill(&back.to_path(), gsk::FillRule::Winding, &back_col);
     // Front panel with a soft vertical gradient.
     let front = rounded(1.0, 5.4, 14.0, 8.6, 1.1);
     s.push_fill(&front, gsk::FillRule::Winding);
@@ -216,8 +236,8 @@ fn draw_folder(s: &gtk::Snapshot) {
         &graphene::Point::new(0.0, 5.4),
         &graphene::Point::new(0.0, 14.0),
         &[
-            gsk::ColorStop::new(0.0, rgba(0x8ccaf7, 1.0)),
-            gsk::ColorStop::new(1.0, rgba(0x5fb0ee, 1.0)),
+            gsk::ColorStop::new(0.0, top_col),
+            gsk::ColorStop::new(1.0, bottom_col),
         ],
     );
     s.pop();

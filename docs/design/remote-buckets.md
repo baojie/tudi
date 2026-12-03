@@ -66,6 +66,15 @@ Without the file: every Aliyun profile with a static AccessKey, the AWS
 `default` profile when `~/.aws/credentials` exists, and every rclone
 remote whose type is `b2`, `drive` or `ftp`.
 
+## Caching and refresh
+
+Bucket lists and listing pages (including continuation tokens) are kept in
+memory for five minutes; revisiting a bucket or prefix in that window makes
+no request. Failures are not cached. **F5** while the remote pane is shown,
+or the pane's Reload button, clears every cached listing, re-lists the
+selected expanded tree node and reloads the pane. Remote folders use the
+local folder icon in purple instead of blue; files keep the file icon.
+
 ## Rows and actions
 
 - Tree rows show a chevron (click to expand/collapse), an icon, the name

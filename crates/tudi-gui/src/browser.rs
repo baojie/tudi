@@ -724,6 +724,7 @@ impl Browser {
         add("<Alt>Up", Box::new(|b| b.go_up()));
         add("<Control>l", Box::new(|b| b.focus_path()));
         add("<Control>h", Box::new(|b| b.toggle_hidden()));
+        add("F5", Box::new(|b| b.refresh_remote()));
         add("F6", Box::new(|b| b.switch_pane_focus()));
         add("<Control>d", Box::new(|b| b.bookmark_or_launcher()));
         add("<Control>p", Box::new(|b| b.open_search()));
@@ -966,6 +967,13 @@ impl Browser {
     /// Right side shows the remote pane (the sidebar tree drives it).
     pub(crate) fn show_remote(&self) {
         self.view_stack.set_visible_child_name("remote");
+    }
+
+    /// F5 while the remote pane is shown: clear its cache and re-list.
+    pub(crate) fn refresh_remote(&self) {
+        if self.view_stack.visible_child_name().as_deref() == Some("remote") {
+            self.remote.force_refresh();
+        }
     }
 
     pub fn navigate(self: &Rc<Self>, path: &Path, push_history: bool) {

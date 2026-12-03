@@ -48,6 +48,10 @@ const PAGE: usize = 200;
 const CONFIRM_BYTES: u64 = 100_000_000;
 const LIST_TIMEOUT: u64 = 60;
 const COPY_TIMEOUT: u64 = 3600;
+/// How long a listing stays usable without asking the provider again.
+const CACHE_TTL: Duration = Duration::from_secs(300);
+/// Upper bound on cached pages (each holds up to `PAGE` entries).
+const PAGE_CACHE_MAX: usize = 128;
 
 // ------------------------------------------------------------- providers
 
@@ -907,6 +911,21 @@ fn cache_bucket(bucket: &BucketRef) -> String {
     format!("{}-{}-{}", bucket.kind.id(), bucket.account, bucket.name)
 }
 
+fn account_key(acct: &Account) -> String {
+    format!("{}|{}|{}", acct.kind.id(), acct.profile, acct.remote)
+}
+
+fn page_key(bucket: &BucketRef, prefix: &str, token: Option<&str>) -> String {
+    format!(
+        "{}|{}|{}|{}|{}",
+        bucket.kind.id(),
+        bucket.account,
+        bucket.name,
+        prefix.trim_end_matches('/'),
+        token.unwrap_or("")
+    )
+}
+
 fn cache_path(bucket: &str, key: &str) -> PathBuf {
     let mut path = glib::user_cache_dir().join("tudi").join("remote");
     for part in [bucket].into_iter().chain(key.split('/')) {
@@ -965,16 +984,19 @@ enum Msg {
     TreeBuckets {
         id: u64,
         req: u64,
+        key: String,
         result: Result<Vec<BucketRef>, String>,
     },
     TreePrefixes {
         id: u64,
         req: u64,
+        key: String,
         result: Result<Page, String>,
     },
     PanePage {
         serial: u64,
         append: bool,
+        key: String,
         result: Result<Page, String>,
     },
     Stat {
@@ -985,6 +1007,40 @@ enum Msg {
         label: String,
         result: Result<PathBuf, String>,
     },
+}
+
+impl State {
+    fn cached_buckets(&self, key: &str) -> Option<Vec<BucketRef>> {
+        self.cache_buckets
+            .get(key)
+            .filter(|(_, at)| at.elapsed() < CACHE_TTL)
+            .map(|(v, _)| v.clone())
+    }
+
+    fn cached_page(&self, key: &str) -> Option<Page> {
+        self.cache_pages
+            .get(key)
+            .filter(|(_, at)| at.elapsed() < CACHE_TTL)
+            .map(|(p, _)| p.clone())
+    }
+
+    fn put_buckets(&mut self, key: String, buckets: Vec<BucketRef>) {
+        self.cache_buckets.insert(key, (buckets, Instant::now()));
+    }
+
+    fn put_page(&mut self, key: String, page: Page) {
+        if self.cache_pages.len() >= PAGE_CACHE_MAX
+            && !self.cache_pages.contains_key(&key)
+            && let Some(old) = self
+                .cache_pages
+                .iter()
+                .min_by_key(|(_, (_, at))| *at)
+                .map(|(k, _)| k.clone())
+        {
+            self.cache_pages.remove(&old);
+        }
+        self.cache_pages.insert(key, (page, Instant::now()));
+    }
 }
 
 struct PaneState {
@@ -1005,6 +1061,10 @@ struct State {
     regions: HashMap<(String, String), String>,
     /// Whole-bucket totals, once fetched: bucket key → (bytes, objects).
     stats: HashMap<String, (u64, u64)>,
+    /// Account key → its bucket list and when it was fetched.
+    cache_buckets: HashMap<String, (Vec<BucketRef>, Instant)>,
+    /// Page key → its listing and when it was fetched.
+    cache_pages: HashMap<String, (Page, Instant)>,
     pane: Option<PaneState>,
 }
 
@@ -1028,6 +1088,50 @@ pub struct RemoteSection {
     state: RefCell<State>,
     on_show: RefCell<Option<Box<dyn Fn()>>>,
     suppress: Cell<bool>,
+}
+
+fn bucket_children(
+    buckets: &[BucketRef],
+) -> Vec<(ItemKind, String, String, Option<BucketRef>, String)> {
+    buckets
+        .iter()
+        .map(|b| {
+            (
+                ItemKind::Bucket,
+                b.name.clone(),
+                [b.region.as_str(), b.storage.as_str()]
+                    .iter()
+                    .filter(|s| !s.is_empty())
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+                Some(b.clone()),
+                String::new(),
+            )
+        })
+        .collect()
+}
+
+fn prefix_children(
+    page: &Page,
+    bucket: &BucketRef,
+    prefix: &str,
+) -> Vec<(ItemKind, String, String, Option<BucketRef>, String)> {
+    page.prefixes
+        .iter()
+        .map(|p| {
+            (
+                ItemKind::Prefix,
+                p.strip_prefix(prefix)
+                    .unwrap_or(p)
+                    .trim_end_matches('/')
+                    .to_string(),
+                String::new(),
+                Some(bucket.clone()),
+                p.clone(),
+            )
+        })
+        .collect()
 }
 
 impl RemoteSection {
@@ -1067,7 +1171,8 @@ impl RemoteSection {
                     r.toggle_item(id);
                 }
             });
-            let icon = gtk::Image::from_icon_name("folder-symbolic");
+            let icon = crate::icons::FileIcon::default();
+            icon.set_remote(true);
             icon.set_size_request(16, -1);
             let label = gtk::Label::new(None);
             label.set_xalign(0.0);
@@ -1102,7 +1207,10 @@ impl RemoteSection {
             let arrow = widget.first_child().and_downcast::<gtk::Button>().unwrap();
             arrow.set_widget_name(&format!("remote-{}", it.id));
             let chevron = arrow.child().and_downcast::<gtk::Image>().unwrap();
-            let icon = arrow.next_sibling().and_downcast::<gtk::Image>().unwrap();
+            let icon = arrow
+                .next_sibling()
+                .and_downcast::<crate::icons::FileIcon>()
+                .unwrap();
             let label = icon.next_sibling().and_downcast::<gtk::Label>().unwrap();
             let meta = label.next_sibling().and_downcast::<gtk::Label>().unwrap();
             let spinner = meta.next_sibling().and_downcast::<gtk::Spinner>().unwrap();
@@ -1113,12 +1221,8 @@ impl RemoteSection {
             } else {
                 "pan-end-symbolic"
             }));
-            icon.set_icon_name(Some(match it.kind {
-                ItemKind::Group(_) => "network-server-symbolic",
-                ItemKind::Account => "folder-remote-symbolic",
-                ItemKind::Bucket => "drive-harddisk-symbolic",
-                ItemKind::Prefix => "folder-symbolic",
-            }));
+            icon.set(crate::icons::Kind::Folder, false);
+            icon.set_remote(true);
             label.set_text(&it.label);
             meta.set_text(&it.meta);
             spinner.set_visible(it.loading);
@@ -1216,6 +1320,7 @@ impl RemoteSection {
                 crate::icons::Kind::File(crate::icons::category(row.label.as_bytes()))
             };
             icon.set(kind, false);
+            icon.set_remote(true);
             name.set_text(&row.label);
             meta.set_text(&row.meta);
         });
@@ -1276,6 +1381,8 @@ impl RemoteSection {
                 selected: None,
                 regions: HashMap::new(),
                 stats: HashMap::new(),
+                cache_buckets: HashMap::new(),
+                cache_pages: HashMap::new(),
                 pane: None,
             }),
             on_show: RefCell::new(None),
@@ -1324,7 +1431,7 @@ impl RemoteSection {
         let weak = Rc::downgrade(&r);
         r.reload.connect_clicked(move |_| {
             if let Some(r) = weak.upgrade() {
-                r.pane_reload();
+                r.force_refresh();
             }
         });
         let weak = Rc::downgrade(&r);
@@ -1352,6 +1459,78 @@ impl RemoteSection {
 
     pub fn show_hint(&self) {
         self.set_status(&tr("Select a bucket in the sidebar."));
+    }
+
+    /// F5: drop every cached listing and fetch the current view again.
+    pub fn force_refresh(&self) {
+        {
+            let mut st = self.state.borrow_mut();
+            st.cache_buckets.clear();
+            st.cache_pages.clear();
+        }
+        if let Some(id) = self.state.borrow().selected {
+            self.refresh_node(id);
+        }
+        if self.state.borrow().pane.is_some() {
+            self.pane_load(false);
+        }
+    }
+
+    /// Re-list one expanded tree node, bypassing the cache.
+    fn refresh_node(&self, id: u64) {
+        let Some(idx) = self.item_index(id) else {
+            return;
+        };
+        let (expanded, kind, account, bucket, prefix) = {
+            let st = self.state.borrow();
+            let it = &st.items[idx];
+            (
+                it.expanded,
+                it.kind,
+                it.account,
+                it.bucket.clone(),
+                it.prefix.clone(),
+            )
+        };
+        if !expanded {
+            return;
+        }
+        match kind {
+            ItemKind::Group(_) => {}
+            ItemKind::Account => {
+                let acct = self.state.borrow().accounts[account].clone();
+                let key = account_key(&acct);
+                let (id, _depth, req, parent) = self.mark_expanding(idx);
+                self.splice_items(idx, 1, &[parent]);
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    let result = list_account(&acct);
+                    let _ = tx.send_blocking(Msg::TreeBuckets {
+                        id,
+                        req,
+                        key,
+                        result,
+                    });
+                });
+            }
+            ItemKind::Bucket | ItemKind::Prefix => {
+                let Some(bucket) = bucket else { return };
+                let key = page_key(&bucket, &prefix, None);
+                let (id, _depth, req, parent) = self.mark_expanding(idx);
+                self.splice_items(idx, 1, &[parent]);
+                let hint = self.region_hint(&bucket);
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    let result = list_page(&bucket, hint, &prefix, None);
+                    let _ = tx.send_blocking(Msg::TreePrefixes {
+                        id,
+                        req,
+                        key,
+                        result,
+                    });
+                });
+            }
+        }
     }
 
     // ------------------------------------------------------------- tree
@@ -1415,6 +1594,18 @@ impl RemoteSection {
         self.suppress.set(false);
     }
 
+    /// Flag a row as expanding (and bump its request number), returning the
+    /// id, depth, number and the row to splice back.
+    fn mark_expanding(&self, idx: usize) -> (u64, u16, u64, Item) {
+        let mut st = self.state.borrow_mut();
+        let it = &mut st.items[idx];
+        it.expanded = true;
+        it.error = None;
+        it.loading = true;
+        it.req += 1;
+        (it.id, it.depth, it.req, it.clone())
+    }
+
     fn tree_selected(&self) {
         if self.suppress.get() {
             return;
@@ -1463,12 +1654,17 @@ impl RemoteSection {
         let Some(idx) = self.item_index(id) else {
             return;
         };
-        let (expanded, depth, loaded) = {
+        let (expanded, depth, loaded, kind, account, bucket, prefix) = {
             let st = self.state.borrow();
+            let it = &st.items[idx];
             (
-                st.items[idx].expanded,
-                st.items[idx].depth,
-                st.items[idx].loaded,
+                it.expanded,
+                it.depth,
+                it.loaded,
+                it.kind,
+                it.account,
+                it.bucket.clone(),
+                it.prefix.clone(),
             )
         };
         if expanded {
@@ -1500,25 +1696,10 @@ impl RemoteSection {
             return;
         }
 
-        let (kind, account, bucket, prefix, req, parent) = {
-            let mut st = self.state.borrow_mut();
-            let it = &mut st.items[idx];
-            it.expanded = true;
-            it.error = None;
-            it.loading = true;
-            it.req += 1;
-            (
-                it.kind,
-                it.account,
-                it.bucket.clone(),
-                it.prefix.clone(),
-                it.req,
-                it.clone(),
-            )
-        };
         match kind {
             ItemKind::Group(kind) => {
                 let accounts = self.state.borrow().accounts.clone();
+                let (_, _, _, _) = self.mark_expanding(idx);
                 let new_items = {
                     let mut st = self.state.borrow_mut();
                     let mut insert = idx + 1;
@@ -1561,22 +1742,48 @@ impl RemoteSection {
                 self.splice_items(idx, 1, &new_items);
             }
             ItemKind::Account => {
-                self.splice_items(idx, 1, &[parent]);
                 let acct = self.state.borrow().accounts[account].clone();
+                let key = account_key(&acct);
+                if let Some(buckets) = self.state.borrow().cached_buckets(&key) {
+                    let (id, depth, req, parent) = self.mark_expanding(idx);
+                    self.splice_items(idx, 1, &[parent]);
+                    self.insert_children(id, depth, bucket_children(&buckets), req);
+                    return;
+                }
+                let (id, _depth, req, parent) = self.mark_expanding(idx);
+                self.splice_items(idx, 1, &[parent]);
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
                     let result = list_account(&acct);
-                    let _ = tx.send_blocking(Msg::TreeBuckets { id, req, result });
+                    let _ = tx.send_blocking(Msg::TreeBuckets {
+                        id,
+                        req,
+                        key,
+                        result,
+                    });
                 });
             }
             ItemKind::Bucket | ItemKind::Prefix => {
-                self.splice_items(idx, 1, &[parent]);
                 let Some(bucket) = bucket else { return };
+                let key = page_key(&bucket, &prefix, None);
+                if let Some(page) = self.state.borrow().cached_page(&key) {
+                    let (id, depth, req, parent) = self.mark_expanding(idx);
+                    self.splice_items(idx, 1, &[parent]);
+                    self.insert_children(id, depth, prefix_children(&page, &bucket, &prefix), req);
+                    return;
+                }
+                let (id, _depth, req, parent) = self.mark_expanding(idx);
+                self.splice_items(idx, 1, &[parent]);
                 let hint = self.region_hint(&bucket);
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
                     let result = list_page(&bucket, hint, &prefix, None);
-                    let _ = tx.send_blocking(Msg::TreePrefixes { id, req, result });
+                    let _ = tx.send_blocking(Msg::TreePrefixes {
+                        id,
+                        req,
+                        key,
+                        result,
+                    });
                 });
             }
         }
@@ -1643,50 +1850,34 @@ impl RemoteSection {
 
     fn handle(self: &Rc<Self>, msg: Msg) {
         match msg {
-            Msg::TreeBuckets { id, req, result } => match result {
+            Msg::TreeBuckets {
+                id,
+                req,
+                key,
+                result,
+            } => match result {
                 Ok(buckets) => {
-                    let children = buckets
-                        .iter()
-                        .map(|b| {
-                            (
-                                ItemKind::Bucket,
-                                b.name.clone(),
-                                [b.region.as_str(), b.storage.as_str()]
-                                    .iter()
-                                    .filter(|s| !s.is_empty())
-                                    .copied()
-                                    .collect::<Vec<_>>()
-                                    .join(" · "),
-                                Some(b.clone()),
-                                String::new(),
-                            )
-                        })
-                        .collect();
+                    self.state.borrow_mut().put_buckets(key, buckets.clone());
+                    let children = bucket_children(&buckets);
                     let depth = self.item_depth(id).unwrap_or(0);
                     self.insert_children(id, depth, children, req);
                 }
                 Err(e) => self.item_failed(id, req, e),
             },
-            Msg::TreePrefixes { id, req, result } => match result {
+            Msg::TreePrefixes {
+                id,
+                req,
+                key,
+                result,
+            } => match result {
                 Ok(page) => {
+                    self.state.borrow_mut().put_page(key, page.clone());
                     self.note_region(id, &page);
                     let prefix = self.item_prefix(id).unwrap_or_default();
-                    let children = page
-                        .prefixes
-                        .iter()
-                        .map(|p| {
-                            (
-                                ItemKind::Prefix,
-                                p.strip_prefix(prefix.as_str())
-                                    .unwrap_or(p)
-                                    .trim_end_matches('/')
-                                    .to_string(),
-                                String::new(),
-                                self.item_bucket(id),
-                                p.clone(),
-                            )
-                        })
-                        .collect();
+                    let children = match self.item_bucket(id) {
+                        Some(bucket) => prefix_children(&page, &bucket, &prefix),
+                        None => Vec::new(),
+                    };
                     let depth = self.item_depth(id).unwrap_or(0);
                     self.insert_children(id, depth, children, req);
                 }
@@ -1695,8 +1886,9 @@ impl RemoteSection {
             Msg::PanePage {
                 serial,
                 append,
+                key,
                 result,
-            } => self.pane_page(serial, append, result),
+            } => self.pane_page(serial, append, key, result),
             Msg::Stat { key, result } => {
                 if let Ok(v) = result {
                     self.state.borrow_mut().stats.insert(key.clone(), v);
@@ -1808,12 +2000,11 @@ impl RemoteSection {
                 p.token.clone(),
             )
         };
+        let key = page_key(&bucket, &prefix, token.as_deref());
         if !append {
             self.store.remove_all();
-            self.more.set_visible(false);
-        } else {
-            self.more.set_visible(false);
         }
+        self.more.set_visible(false);
         self.set_title(&bucket, &prefix);
         self.back.set_sensitive(
             self.state
@@ -1822,6 +2013,16 @@ impl RemoteSection {
                 .as_ref()
                 .is_some_and(|p| !p.stack.is_empty()),
         );
+
+        if let Some(page) = self.state.borrow().cached_page(&key) {
+            if let Some(p) = self.state.borrow_mut().pane.as_mut() {
+                p.loading = false;
+            }
+            self.spinner(false);
+            self.apply_page(&bucket, &prefix, page, append);
+            return;
+        }
+
         self.spinner(true);
         self.set_status(&tr("Loading…"));
         let hint = self.region_hint(&bucket);
@@ -1831,12 +2032,13 @@ impl RemoteSection {
             let _ = tx.send_blocking(Msg::PanePage {
                 serial,
                 append,
+                key,
                 result,
             });
         });
     }
 
-    fn pane_page(&self, serial: u64, append: bool, result: Result<Page, String>) {
+    fn pane_page(&self, serial: u64, append: bool, key: String, result: Result<Page, String>) {
         let level = {
             let mut st = self.state.borrow_mut();
             let Some(p) = st.pane.as_mut() else { return };
@@ -1848,19 +2050,26 @@ impl RemoteSection {
         };
         self.spinner(false);
         let page = match result {
-            Ok(p) => p,
+            Ok(p) => {
+                self.state.borrow_mut().put_page(key, p.clone());
+                p
+            }
             Err(e) => {
                 self.set_status(&e);
                 return;
             }
         };
+        self.apply_page(&level.0, &level.1, page, append);
+    }
+
+    fn apply_page(&self, bucket: &BucketRef, prefix: &str, page: Page, append: bool) {
         if let Some(r) = &page.region {
             self.state.borrow_mut().regions.insert(
-                (level.0.kind.id().to_string(), level.0.name.clone()),
+                (bucket.kind.id().to_string(), bucket.name.clone()),
                 r.clone(),
             );
         }
-        let rows = self.page_rows(&page, &level.0, &level.1);
+        let rows = self.page_rows(&page, bucket, prefix);
         if append {
             self.append_rows(rows);
         } else {
@@ -1998,10 +2207,6 @@ impl RemoteSection {
             p.prefix = prev.1;
             p.token = None;
         }
-        self.pane_load(false);
-    }
-
-    fn pane_reload(self: &Rc<Self>) {
         self.pane_load(false);
     }
 
