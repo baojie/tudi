@@ -52,7 +52,7 @@ msgstr ""
 msgid "Cannot create folder: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:574 crates/tudi-gui/src/drop.rs:159 crates/tudi-gui/src/remote.rs:1880 crates/tudi-gui/src/settings.rs:466
+#: crates/tudi-gui/src/actions.rs:574 crates/tudi-gui/src/drop.rs:159 crates/tudi-gui/src/remote.rs:2030 crates/tudi-gui/src/settings.rs:466
 msgid "Cancel"
 msgstr ""
 
@@ -308,7 +308,7 @@ msgstr ""
 msgid "Settings (Ctrl+,)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:237 crates/tudi-gui/src/remote.rs:1083
+#: crates/tudi-gui/src/browser.rs:237 crates/tudi-gui/src/remote.rs:1142
 msgid "Remote buckets"
 msgstr ""
 
@@ -576,71 +576,75 @@ msgstr ""
 msgid "Could not read {}: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1090
+#: crates/tudi-gui/src/remote.rs:1149
 msgid "Double-click a row to expand or collapse"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1101
+#: crates/tudi-gui/src/remote.rs:1158
 msgid "Back"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1104
+#: crates/tudi-gui/src/remote.rs:1161
 msgid "Reload"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1174 crates/tudi-gui/src/remote.rs:1296
+#: crates/tudi-gui/src/remote.rs:1231 crates/tudi-gui/src/remote.rs:1354 crates/tudi-gui/src/remote.rs:1893
 msgid "Select a bucket in the sidebar."
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1180
+#: crates/tudi-gui/src/remote.rs:1237
 msgid "Load more"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1316
+#: crates/tudi-gui/src/remote.rs:1374
 msgid "{} accounts"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1713
+#: crates/tudi-gui/src/remote.rs:1826
 msgid "Loading…"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1763
+#: crates/tudi-gui/src/remote.rs:1901
 msgid "This folder is empty."
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1765
+#: crates/tudi-gui/src/remote.rs:1903
 msgid "{} entries; more available"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1767
+#: crates/tudi-gui/src/remote.rs:1905
 msgid "{} entries"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1874
+#: crates/tudi-gui/src/remote.rs:1913
+msgid "bucket: {} · {} objects"
+msgstr ""
+
+#: crates/tudi-gui/src/remote.rs:2024
 msgid "Download this file?"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1876
+#: crates/tudi-gui/src/remote.rs:2026
 msgid "{} is {}. Download it to the cache?"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1881
+#: crates/tudi-gui/src/remote.rs:2031
 msgid "Download"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1904
+#: crates/tudi-gui/src/remote.rs:2054
 msgid "Downloading {}…"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1916
+#: crates/tudi-gui/src/remote.rs:2066
 msgid "Downloaded {}"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1919
+#: crates/tudi-gui/src/remote.rs:2069
 msgid "Could not download {}: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1926
+#: crates/tudi-gui/src/remote.rs:2076
 msgid "Could not open {}: {}"
 msgstr ""
 

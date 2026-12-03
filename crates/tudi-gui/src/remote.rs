@@ -533,6 +533,55 @@ fn aws_region(bucket: &BucketRef) -> Result<String, String> {
     Ok(region)
 }
 
+/// Whole-bucket totals from OSS's server-side statistics; one cheap call.
+/// Other providers have no equivalent that does not scan the bucket.
+fn bucket_stat(bucket: &BucketRef) -> Result<(u64, u64), String> {
+    if bucket.kind != Kind::Oss {
+        return Err("bucket statistics are only available for Alibaba OSS".into());
+    }
+    let (ak, sk, _) = oss_credentials(&bucket.profile)?;
+    if bucket.region.is_empty() {
+        return Err("the bucket has no region".into());
+    }
+    let endpoint = if bucket.endpoint.is_empty() {
+        format!("oss-{}.aliyuncs.com", bucket.region)
+    } else {
+        bucket.endpoint.clone()
+    };
+    let mut cmd = Command::new(ossutil());
+    cmd.args([
+        "api",
+        "get-bucket-stat",
+        "--bucket",
+        &bucket.name,
+        "--endpoint",
+        &endpoint,
+        "--region",
+        &bucket.region,
+        "--output-format",
+        "json",
+        "-q",
+    ]);
+    cmd.env("OSS_ACCESS_KEY_ID", &ak)
+        .env("OSS_ACCESS_KEY_SECRET", &sk);
+    let out = run(&mut cmd, LIST_TIMEOUT)?;
+    if !out.ok {
+        return Err(failure("ossutil get-bucket-stat", &out));
+    }
+    let v = parse_json("ossutil", &out.stdout)?;
+    Ok(parse_bucket_stat(&v))
+}
+
+fn parse_bucket_stat(v: &serde_json::Value) -> (u64, u64) {
+    let num = |key: &str| -> u64 {
+        v[key]
+            .as_u64()
+            .or_else(|| v[key].as_str().and_then(|s| s.parse().ok()))
+            .unwrap_or(0)
+    };
+    (num("Storage"), num("ObjectCount"))
+}
+
 fn list_page(
     bucket: &BucketRef,
     region_hint: Option<String>,
@@ -928,6 +977,10 @@ enum Msg {
         append: bool,
         result: Result<Page, String>,
     },
+    Stat {
+        key: String,
+        result: Result<(u64, u64), String>,
+    },
     Downloaded {
         label: String,
         result: Result<PathBuf, String>,
@@ -950,6 +1003,8 @@ struct State {
     selected: Option<u64>,
     /// `(kind, bucket)` → region, for AWS.
     regions: HashMap<(String, String), String>,
+    /// Whole-bucket totals, once fetched: bucket key → (bytes, objects).
+    stats: HashMap<String, (u64, u64)>,
     pane: Option<PaneState>,
 }
 
@@ -1220,6 +1275,7 @@ impl RemoteSection {
                 next_id: 1,
                 selected: None,
                 regions: HashMap::new(),
+                stats: HashMap::new(),
                 pane: None,
             }),
             on_show: RefCell::new(None),
@@ -1327,22 +1383,34 @@ impl RemoteSection {
             });
         }
         drop(st);
-        self.rebuild_tree();
-    }
-
-    fn rebuild_tree(&self) {
         let items = self.state.borrow().items.clone();
-        let selected = self.state.borrow().selected;
-        self.suppress.set(true);
-        self.tree_store.remove_all();
         for it in &items {
             self.tree_store
                 .append(&glib::BoxedAnyObject::new(it.clone()));
         }
-        if let Some(id) = selected
-            && let Some(pos) = items.iter().position(|i| i.id == id)
-        {
-            self.tree_sel.set_selected(pos as u32);
+    }
+
+    /// Replace `removed` rows at `pos` with `items`, keeping the scroll
+    /// position and the selection.
+    fn splice_items(&self, pos: usize, removed: usize, items: &[Item]) {
+        let objs: Vec<glib::BoxedAnyObject> = items
+            .iter()
+            .map(|i| glib::BoxedAnyObject::new(i.clone()))
+            .collect();
+        self.tree_store.splice(pos as u32, removed as u32, &objs);
+        self.restore_selection();
+    }
+
+    fn restore_selection(&self) {
+        let pos = {
+            let st = self.state.borrow();
+            st.selected
+                .and_then(|id| st.items.iter().position(|i| i.id == id))
+        };
+        self.suppress.set(true);
+        let want = pos.map_or(u32::MAX, |p| p as u32);
+        if self.tree_sel.selected() != want {
+            self.tree_sel.set_selected(want);
         }
         self.suppress.set(false);
     }
@@ -1392,40 +1460,47 @@ impl RemoteSection {
     }
 
     fn toggle_item(&self, id: u64) {
-        let idx = match self.item_index(id) {
-            Some(i) => i,
-            None => return,
+        let Some(idx) = self.item_index(id) else {
+            return;
         };
-        let (expanded, depth) = {
+        let (expanded, depth, loaded) = {
             let st = self.state.borrow();
-            (st.items[idx].expanded, st.items[idx].depth)
+            (
+                st.items[idx].expanded,
+                st.items[idx].depth,
+                st.items[idx].loaded,
+            )
         };
         if expanded {
-            let mut st = self.state.borrow_mut();
-            let end = descendant_end(&st.items, idx, depth);
-            st.items.drain(idx + 1..end);
-            st.items[idx].expanded = false;
-            st.items[idx].loaded = false;
-            st.items[idx].loading = false;
-            st.items[idx].error = None;
-            drop(st);
-            self.rebuild_tree();
+            let (removed, parent) = {
+                let mut st = self.state.borrow_mut();
+                let end = descendant_end(&st.items, idx, depth);
+                let removed = end - idx;
+                st.items.drain(idx + 1..end);
+                let it = &mut st.items[idx];
+                it.expanded = false;
+                it.loaded = false;
+                it.loading = false;
+                it.error = None;
+                (removed, it.clone())
+            };
+            self.splice_items(idx, removed, &[parent]);
             return;
         }
 
-        let loaded = {
-            let st = self.state.borrow();
-            st.items[idx].loaded
-        };
         if loaded {
-            let mut st = self.state.borrow_mut();
-            st.items[idx].expanded = true;
-            st.items[idx].error = None;
-            drop(st);
-            self.rebuild_tree();
+            let parent = {
+                let mut st = self.state.borrow_mut();
+                let it = &mut st.items[idx];
+                it.expanded = true;
+                it.error = None;
+                it.clone()
+            };
+            self.splice_items(idx, 1, &[parent]);
             return;
         }
-        let (kind, account, bucket, prefix, req) = {
+
+        let (kind, account, bucket, prefix, req, parent) = {
             let mut st = self.state.borrow_mut();
             let it = &mut st.items[idx];
             it.expanded = true;
@@ -1438,52 +1513,55 @@ impl RemoteSection {
                 it.bucket.clone(),
                 it.prefix.clone(),
                 it.req,
+                it.clone(),
             )
         };
-        self.rebuild_tree();
         match kind {
             ItemKind::Group(kind) => {
                 let accounts = self.state.borrow().accounts.clone();
-                let mut st = self.state.borrow_mut();
-                let mut insert = idx + 1;
-                for (i, a) in accounts.iter().enumerate() {
-                    if a.kind != kind {
-                        continue;
-                    }
-                    let id = st.next_id;
-                    st.next_id += 1;
-                    st.items.insert(
-                        insert,
-                        Item {
-                            id,
-                            depth: depth + 1,
-                            kind: ItemKind::Account,
-                            label: a.name.clone(),
-                            meta: if a.profile.is_empty() {
-                                a.remote.clone()
-                            } else {
-                                a.profile.clone()
+                let new_items = {
+                    let mut st = self.state.borrow_mut();
+                    let mut insert = idx + 1;
+                    for (i, a) in accounts.iter().enumerate() {
+                        if a.kind != kind {
+                            continue;
+                        }
+                        let cid = st.next_id;
+                        st.next_id += 1;
+                        st.items.insert(
+                            insert,
+                            Item {
+                                id: cid,
+                                depth: depth + 1,
+                                kind: ItemKind::Account,
+                                label: a.name.clone(),
+                                meta: if a.profile.is_empty() {
+                                    a.remote.clone()
+                                } else {
+                                    a.profile.clone()
+                                },
+                                expanded: false,
+                                loading: false,
+                                loaded: false,
+                                error: None,
+                                req: 0,
+                                account: i,
+                                bucket: None,
+                                prefix: String::new(),
                             },
-                            expanded: false,
-                            loading: false,
-                            loaded: false,
-                            error: None,
-                            req: 0,
-                            account: i,
-                            bucket: None,
-                            prefix: String::new(),
-                        },
-                    );
-                    insert += 1;
-                }
-                if let Some(it) = st.items.get_mut(idx) {
-                    it.loading = false;
-                    it.loaded = true;
-                }
-                drop(st);
-                self.rebuild_tree();
+                        );
+                        insert += 1;
+                    }
+                    if let Some(it) = st.items.get_mut(idx) {
+                        it.loading = false;
+                        it.loaded = true;
+                    }
+                    st.items[idx..insert].to_vec()
+                };
+                self.splice_items(idx, 1, &new_items);
             }
             ItemKind::Account => {
+                self.splice_items(idx, 1, &[parent]);
                 let acct = self.state.borrow().accounts[account].clone();
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
@@ -1492,6 +1570,7 @@ impl RemoteSection {
                 });
             }
             ItemKind::Bucket | ItemKind::Prefix => {
+                self.splice_items(idx, 1, &[parent]);
                 let Some(bucket) = bucket else { return };
                 let hint = self.region_hint(&bucket);
                 let tx = self.tx.clone();
@@ -1513,42 +1592,45 @@ impl RemoteSection {
         let Some(parent_idx) = self.item_index(parent) else {
             return;
         };
-        let mut st = self.state.borrow_mut();
-        if st.items[parent_idx].req != req || !st.items[parent_idx].expanded {
-            return;
-        }
-        let end = descendant_end(&st.items, parent_idx, depth);
-        st.items.drain(parent_idx + 1..end);
-        let mut at = parent_idx + 1;
-        for (kind, label, meta, bucket, prefix) in children {
-            let id = st.next_id;
-            st.next_id += 1;
-            st.items.insert(
-                at,
-                Item {
-                    id,
-                    depth: depth + 1,
-                    kind,
-                    label,
-                    meta,
-                    expanded: false,
-                    loading: false,
-                    loaded: false,
-                    error: None,
-                    req: 0,
-                    account: 0,
-                    bucket,
-                    prefix,
-                },
-            );
-            at += 1;
-        }
-        if let Some(it) = st.items.get_mut(parent_idx) {
-            it.loading = false;
-            it.loaded = true;
-        }
-        drop(st);
-        self.rebuild_tree();
+        let (removed, new_items) = {
+            let mut st = self.state.borrow_mut();
+            if st.items[parent_idx].req != req || !st.items[parent_idx].expanded {
+                return;
+            }
+            let end = descendant_end(&st.items, parent_idx, depth);
+            let removed = end - parent_idx;
+            st.items.drain(parent_idx + 1..end);
+            let mut at = parent_idx + 1;
+            for (kind, label, meta, bucket, prefix) in children {
+                let id = st.next_id;
+                st.next_id += 1;
+                st.items.insert(
+                    at,
+                    Item {
+                        id,
+                        depth: depth + 1,
+                        kind,
+                        label,
+                        meta,
+                        expanded: false,
+                        loading: false,
+                        loaded: false,
+                        error: None,
+                        req: 0,
+                        account: 0,
+                        bucket,
+                        prefix,
+                    },
+                );
+                at += 1;
+            }
+            if let Some(it) = st.items.get_mut(parent_idx) {
+                it.loading = false;
+                it.loaded = true;
+            }
+            (removed, st.items[parent_idx..at].to_vec())
+        };
+        self.splice_items(parent_idx, removed, &new_items);
     }
 
     fn region_hint(&self, bucket: &BucketRef) -> Option<String> {
@@ -1615,21 +1697,38 @@ impl RemoteSection {
                 append,
                 result,
             } => self.pane_page(serial, append, result),
+            Msg::Stat { key, result } => {
+                if let Ok(v) = result {
+                    self.state.borrow_mut().stats.insert(key.clone(), v);
+                }
+                let current = {
+                    let st = self.state.borrow();
+                    st.pane.as_ref().map(|p| cache_bucket(&p.bucket))
+                };
+                if current.as_deref() == Some(key.as_str()) {
+                    self.refresh_status();
+                }
+            }
             Msg::Downloaded { label, result } => self.download_finished(&label, result),
         }
     }
 
     fn item_failed(&self, id: u64, req: u64, error: String) {
-        let mut st = self.state.borrow_mut();
-        if let Some(idx) = st.items.iter().position(|i| i.id == id)
-            && st.items[idx].req == req
-        {
-            st.items[idx].loading = false;
-            st.items[idx].loaded = false;
-            st.items[idx].error = Some(error);
-        }
-        drop(st);
-        self.rebuild_tree();
+        let Some(idx) = self.item_index(id) else {
+            return;
+        };
+        let item = {
+            let mut st = self.state.borrow_mut();
+            if st.items[idx].req != req {
+                return;
+            }
+            let it = &mut st.items[idx];
+            it.loading = false;
+            it.loaded = false;
+            it.error = Some(error);
+            it.clone()
+        };
+        self.splice_items(idx, 1, &[item]);
     }
 
     fn item_bucket(&self, id: u64) -> Option<BucketRef> {
@@ -1668,6 +1767,18 @@ impl RemoteSection {
     // ------------------------------------------------------------- pane
 
     fn pane_select(&self, bucket: BucketRef, prefix: String) {
+        if bucket.kind == Kind::Oss {
+            let key = cache_bucket(&bucket);
+            let known = self.state.borrow().stats.contains_key(&key);
+            if !known {
+                let b = bucket.clone();
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    let result = bucket_stat(&b);
+                    let _ = tx.send_blocking(Msg::Stat { key, result });
+                });
+            }
+        }
         let mut st = self.state.borrow_mut();
         st.pane = Some(PaneState {
             bucket,
@@ -1755,19 +1866,56 @@ impl RemoteSection {
         } else {
             self.set_rows(rows);
         }
-        let total = self.store.n_items() as usize;
         let next = page.next.is_some();
         if let Some(p) = self.state.borrow_mut().pane.as_mut() {
             p.token = page.next;
         }
         self.more.set_visible(next);
-        if total == 0 {
-            self.set_status(&tr("This folder is empty."));
-        } else if next {
-            self.set_status(&fill(&tr("{} entries; more available"), &[&total]));
-        } else {
-            self.set_status(&fill(&tr("{} entries"), &[&total]));
+        self.refresh_status();
+    }
+
+    /// Status line: entries in the list, plus the bucket's whole totals when
+    /// the provider gives them for free (Alibaba OSS GetBucketStat).
+    fn refresh_status(&self) {
+        let (key, token, loading, has_pane) = {
+            let st = self.state.borrow();
+            match &st.pane {
+                Some(p) => (
+                    Some(cache_bucket(&p.bucket)),
+                    p.token.clone(),
+                    p.loading,
+                    true,
+                ),
+                None => (None, None, false, false),
+            }
+        };
+        if !has_pane {
+            self.set_status(&tr("Select a bucket in the sidebar."));
+            return;
         }
+        if loading {
+            return;
+        }
+        let n = self.store.n_items();
+        let mut text = if n == 0 {
+            tr("This folder is empty.")
+        } else if token.is_some() {
+            fill(&tr("{} entries; more available"), &[&n])
+        } else {
+            fill(&tr("{} entries"), &[&n])
+        };
+        if let Some(key) = key
+            && let Some((size, count)) = self.state.borrow().stats.get(&key).cloned()
+        {
+            text = format!(
+                "{text} · {}",
+                fill(
+                    &tr("bucket: {} · {} objects"),
+                    &[&crate::format::size(size), &count]
+                )
+            );
+        }
+        self.set_status(&text);
     }
 
     fn page_rows(&self, page: &Page, bucket: &BucketRef, prefix: &str) -> Vec<Row> {
@@ -2036,6 +2184,13 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(json).unwrap();
         let page = parse_page(&v, false, "");
         assert!(page.objects.is_empty());
+    }
+
+    #[test]
+    fn oss_bucket_stat_parses_strings() {
+        let v: serde_json::Value =
+            serde_json::from_str(r#"{"ObjectCount": "104", "Storage": "4368920790"}"#).unwrap();
+        assert_eq!(parse_bucket_stat(&v), (4_368_920_790, 104));
     }
 
     #[test]
