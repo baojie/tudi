@@ -85,5 +85,8 @@ sudo target/debug/deps/tudi_fanotifyd-<hash> --ignored
 ## Things not to do
 
 - Do not add features outside the current milestone without asking.
-- Do not add telemetry or any network access. tudi is fully local.
+- Do not add telemetry or background network access. tudi is fully local;
+  the one exception is the explicit remote-buckets view (ADR-034), which
+  only talks to the object-storage APIs the user opens, through
+  `ossutil`/`aws`, on that window's helper threads.
 - Do not change performance budgets, the language rule, or the license.

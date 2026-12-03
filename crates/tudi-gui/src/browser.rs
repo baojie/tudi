@@ -228,7 +228,10 @@ impl Browser {
         view_toggle.set_visible(false);
         let gear = gtk::Button::from_icon_name("emblem-system-symbolic");
         gear.set_tooltip_text(Some(&tr("Settings (Ctrl+,)")));
+        let remote = gtk::Button::from_icon_name("folder-remote-symbolic");
+        remote.set_tooltip_text(Some(&tr("Remote buckets")));
         header.pack_end(&gear);
+        header.pack_end(&remote);
         header.pack_end(&view_toggle);
         header.pack_end(&hidden_toggle);
         header.pack_end(&preview_toggle);
@@ -395,6 +398,12 @@ impl Browser {
         gear.connect_clicked(move |_| {
             if let Some(b) = w.upgrade() {
                 b.open_settings();
+            }
+        });
+        let w = Rc::downgrade(&b);
+        remote.connect_clicked(move |_| {
+            if let Some(b) = w.upgrade() {
+                crate::remote::open(&b.window);
             }
         });
         b.spawn_reply_loop(replies);

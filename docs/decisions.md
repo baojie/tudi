@@ -567,3 +567,35 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   Network filesystems (nfs, cifs, sshfs) are not disks and still appear
   only if GIO shows them. A btrfs `/home` subvolume shows as `home` next
   to Home.
+
+## ADR-034: Remote buckets as a paginated view, not a mount
+
+- **Context.** The maintainer wants to look inside the company's Alibaba
+  Cloud OSS and AWS S3 buckets from tudi. Mounting them (rclone/ossfs) was
+  tried first and rejected: a FUSE mount can hang the whole desktop when
+  the network stalls (the maintainer had this with Google Drive), and a
+  bucket can hold tens of millions of objects, so listing one whole is
+  neither fast nor cheap. tudi has no plugin API, and its listing model is built on an open
+  directory fd (`statx`, `getdents64`), so a remote source cannot reuse it.
+- **Decision.** A self-contained view in `tudi-gui` (`remote.rs`), opened
+  from the header bar or with `tudi --remote`: one row per bucket (grouped
+  by account), and inside a bucket the first `PAGE` (200) entries of one
+  prefix via ListObjectsV2 with `delimiter=/`; “Load more” follows the
+  continuation token. Nothing is mounted, indexed or watched. Alibaba OSS
+  goes through `ossutil api`, AWS through `aws s3api`; credentials stay in
+  those CLIs' own configuration (Aliyun profiles, AWS profile chain) and
+  never enter tudi's config. A file activation downloads it to
+  `~/.cache/tudi/remote/` and opens it with the default application;
+  nothing larger than 100 MB is downloaded without confirmation. Accounts
+  come from `~/.config/tudi/remote.toml`, or are detected from the CLIs
+  when the file is absent. All subprocess and network work runs on helper
+  threads; results are applied on the main thread with a generation
+  counter that drops stale pages.
+- **Consequences.** This is the first and only network feature in tudi: an
+  explicit, user-opened view through external CLIs, never a background
+  connection, and local browsing stays fully local. `ossutil` and `aws`
+  must be installed (a missing binary is reported in the view). No
+  uploads, deletes, previews or recursive listing; each page costs one
+  API call, and downloads cost egress. Bucket rows are flat (account,
+  region and storage class in the detail column), so two accounts with
+  the same bucket name stay distinguishable.

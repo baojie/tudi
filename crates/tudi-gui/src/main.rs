@@ -31,6 +31,7 @@ mod menu;
 mod pane;
 mod preview;
 mod properties;
+mod remote;
 mod search;
 mod settings;
 mod shared;
@@ -295,6 +296,18 @@ impl App {
         if opts.contains("background") {
             return;
         }
+        if opts.contains("remote") {
+            // The remote window is transient for a browser window, so make
+            // sure one exists before opening it.
+            if self.browsers.borrow().is_empty() {
+                *self.startup_id.borrow_mut() = token.clone();
+                self.open_window(app, None);
+            }
+            if let Some(b) = self.browsers.borrow().last().cloned() {
+                crate::remote::open(&b.window);
+            }
+            return;
+        }
         let path = cl.arguments().into_iter().nth(1).map(|a| {
             // Other apps open folders with file:// URIs (desktop Exec %u).
             use std::os::unix::ffi::OsStrExt;
@@ -370,6 +383,11 @@ fn main() -> glib::ExitCode {
             i18n::tr("Start the resident instance without a window"),
         ),
         ("quit", 0, i18n::tr("Quit the resident instance")),
+        (
+            "remote",
+            0,
+            i18n::tr("Browse remote buckets (Alibaba Cloud OSS, AWS S3)"),
+        ),
         (
             "reimport",
             0,

@@ -10,8 +10,10 @@ keyboard-reachable bookmarks.
 
 **Status:** 0.1.2, a preview: browsing with tabs and a side-by-side view,
 thumbnails, live updates, folder history, memory search, bookmarks and
-launchers work; the fanotify helper and the
-polished release are planned (see `docs/PLAN.md` and `CHANGELOG.md`).
+launchers work; remote buckets (Alibaba Cloud OSS, AWS S3) can be browsed
+one page at a time (header-bar button or `tudi --remote`); the fanotify
+helper and the polished release are planned (see `docs/PLAN.md` and
+`CHANGELOG.md`).
 
 ![tudi 0.1.2: tabs on two sides, thumbnails on the right](docs/screenshots/0.1.2.png)
 
