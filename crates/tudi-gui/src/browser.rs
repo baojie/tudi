@@ -349,12 +349,25 @@ impl Browser {
         tree_scroll.set_size_request(120, -1);
         // Remote buckets sit above the local tree; each scrolls on its own
         // and the divider between them is draggable.
+        // Local tree above, remote buckets below; the divider is draggable
+        // and the local tree takes the extra height when the window grows.
         let sidebar = gtk::Paned::new(gtk::Orientation::Vertical);
-        sidebar.set_start_child(Some(b.remote.sidebar_widget()));
-        sidebar.set_end_child(Some(&tree_scroll));
-        sidebar.set_position(220);
-        sidebar.set_resize_start_child(false);
-        sidebar.set_shrink_start_child(false);
+        sidebar.set_start_child(Some(&tree_scroll));
+        sidebar.set_end_child(Some(b.remote.sidebar_widget()));
+        sidebar.set_position((state.height - 220).max(120));
+        sidebar.set_resize_start_child(true);
+        sidebar.set_shrink_start_child(true);
+        sidebar.set_resize_end_child(false);
+        sidebar.set_shrink_end_child(false);
+        {
+            let paned = sidebar.clone();
+            sidebar.connect_map(move |_| {
+                let h = paned.height();
+                if h > 260 {
+                    paned.set_position(h - 220);
+                }
+            });
+        }
         let files = gtk::Box::new(gtk::Orientation::Vertical, 0);
         files.append(&b.preview_paned);
         b.view_stack.add_named(&files, Some("local"));

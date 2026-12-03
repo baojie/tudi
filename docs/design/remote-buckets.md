@@ -8,8 +8,8 @@ Design of the remote view; the decision and its consequences are
 
 A section of the main window, not a mount and not a second window:
 
-- the sidebar is a vertical split: the **remote tree** above, the local
-  folder tree below (drag the divider);
+- the sidebar is a vertical split: the **local folder tree** above, the
+  **remote tree** below (drag the divider);
 - the right side is a stack of the **local tabs** and the **remote pane**;
   selecting a bucket or prefix in the tree shows the pane.
 
