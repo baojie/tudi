@@ -39,7 +39,7 @@ serial; stale replies are dropped.
 |---|---|---|---|
 | Alibaba Cloud OSS | `ossutil api list-buckets` | `api list-objects-v2 --delimiter / --max-keys 200` | `~/.aliyun/config.json` profile; key passed in the child's environment |
 | AWS S3 | `aws s3api list-buckets` | `s3api list-objects-v2 --max-keys 200` | AWS CLI profile chain |
-| B2 / Google Drive / FTP | `rclone lsjson remote: --max-depth 1` | `rclone lsjson remote:path --max-depth 1` | rclone's own remote configuration |
+| B2 / Dropbox / Google Drive / WebDAV / FTP | `rclone lsjson remote: --max-depth 1` | `rclone lsjson remote:path --max-depth 1` | rclone's own remote configuration |
 
 OSS/S3 page on the server. rclone has no paged listing, so its folder is
 fetched once and paged in memory (token = offset); personal folders are
@@ -52,7 +52,7 @@ looked up with `get-bucket-location` when the bucket list does not say.
 
 ```toml
 [[account]]
-kind = "oss"              # oss | aws | b2 | drive | ftp
+kind = "oss"              # oss | aws | b2 | dropbox | drive | webdav | ftp
 name = "Aliyun (work)"    # shown in the tree
 profile = "work"          # oss/aws: profile in the CLI's configuration
 
@@ -64,7 +64,7 @@ remote = "b2"             # rclone remote
 
 Without the file: every Aliyun profile with a static AccessKey, the AWS
 `default` profile when `~/.aws/credentials` exists, and every rclone
-remote whose type is `b2`, `drive` or `ftp`.
+remote whose type is `b2`, `dropbox`, `drive`, `webdav` or `ftp`.
 
 ## Caching and refresh
 

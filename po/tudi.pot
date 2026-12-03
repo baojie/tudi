@@ -52,7 +52,7 @@ msgstr ""
 msgid "Cannot create folder: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:574 crates/tudi-gui/src/drop.rs:159 crates/tudi-gui/src/remote.rs:2030 crates/tudi-gui/src/settings.rs:466
+#: crates/tudi-gui/src/actions.rs:574 crates/tudi-gui/src/drop.rs:159 crates/tudi-gui/src/remote.rs:2255 crates/tudi-gui/src/settings.rs:466
 msgid "Cancel"
 msgstr ""
 
@@ -308,51 +308,51 @@ msgstr ""
 msgid "Settings (Ctrl+,)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:237 crates/tudi-gui/src/remote.rs:1142
+#: crates/tudi-gui/src/browser.rs:237 crates/tudi-gui/src/remote.rs:1266
 msgid "Remote buckets"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:479 crates/tudi-gui/src/crumbs.rs:56
+#: crates/tudi-gui/src/browser.rs:492 crates/tudi-gui/src/crumbs.rs:56
 msgid "Home"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:481
+#: crates/tudi-gui/src/browser.rs:494
 msgid "File System"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1341
+#: crates/tudi-gui/src/browser.rs:1362
 msgid "Zoom {}%"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1537 crates/tudi-gui/src/pane.rs:675 crates/tudi-gui/src/settings.rs:115
+#: crates/tudi-gui/src/browser.rs:1558 crates/tudi-gui/src/pane.rs:675 crates/tudi-gui/src/settings.rs:115
 msgid "Name"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1537 crates/tudi-gui/src/pane.rs:677 crates/tudi-gui/src/properties.rs:229 crates/tudi-gui/src/settings.rs:115
+#: crates/tudi-gui/src/browser.rs:1558 crates/tudi-gui/src/pane.rs:677 crates/tudi-gui/src/properties.rs:229 crates/tudi-gui/src/settings.rs:115
 msgid "Size"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1537 crates/tudi-gui/src/pane.rs:678 crates/tudi-gui/src/properties.rs:242 crates/tudi-gui/src/settings.rs:115
+#: crates/tudi-gui/src/browser.rs:1558 crates/tudi-gui/src/pane.rs:678 crates/tudi-gui/src/properties.rs:242 crates/tudi-gui/src/settings.rs:115
 msgid "Modified"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1633
+#: crates/tudi-gui/src/browser.rs:1654
 msgid "filtered by “{}”"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1641
+#: crates/tudi-gui/src/browser.rs:1662
 msgid "{} free"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1646
+#: crates/tudi-gui/src/browser.rs:1667
 msgid "{} selected"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:2022
+#: crates/tudi-gui/src/browser.rs:2043
 msgid "List (Ctrl+1)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:2024
+#: crates/tudi-gui/src/browser.rs:2045
 msgid "Thumbnails (Ctrl+2)"
 msgstr ""
 
@@ -552,99 +552,107 @@ msgstr ""
 msgid "Counting…"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:87
+#: crates/tudi-gui/src/remote.rs:97
 msgid "Alibaba Cloud OSS"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:88
+#: crates/tudi-gui/src/remote.rs:98
 msgid "AWS S3"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:89
+#: crates/tudi-gui/src/remote.rs:99
 msgid "Backblaze B2"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:90
+#: crates/tudi-gui/src/remote.rs:100
+msgid "Dropbox"
+msgstr ""
+
+#: crates/tudi-gui/src/remote.rs:101
 msgid "Google Drive"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:91
+#: crates/tudi-gui/src/remote.rs:102
+msgid "WebDAV"
+msgstr ""
+
+#: crates/tudi-gui/src/remote.rs:103
 msgid "FTP"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:162
+#: crates/tudi-gui/src/remote.rs:184
 msgid "Could not read {}: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1149
+#: crates/tudi-gui/src/remote.rs:1273
 msgid "Double-click a row to expand or collapse"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1158
+#: crates/tudi-gui/src/remote.rs:1282
 msgid "Back"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1161
+#: crates/tudi-gui/src/remote.rs:1285
 msgid "Reload"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1231 crates/tudi-gui/src/remote.rs:1354 crates/tudi-gui/src/remote.rs:1893
+#: crates/tudi-gui/src/remote.rs:1356 crates/tudi-gui/src/remote.rs:1481 crates/tudi-gui/src/remote.rs:2122
 msgid "Select a bucket in the sidebar."
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1237
+#: crates/tudi-gui/src/remote.rs:1362
 msgid "Load more"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1374
+#: crates/tudi-gui/src/remote.rs:1573
 msgid "{} accounts"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1826
+#: crates/tudi-gui/src/remote.rs:2047
 msgid "Loading…"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1901
+#: crates/tudi-gui/src/remote.rs:2130
 msgid "This folder is empty."
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1903
+#: crates/tudi-gui/src/remote.rs:2132
 msgid "{} entries; more available"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1905
+#: crates/tudi-gui/src/remote.rs:2134
 msgid "{} entries"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1913
+#: crates/tudi-gui/src/remote.rs:2142
 msgid "bucket: {} · {} objects"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2024
+#: crates/tudi-gui/src/remote.rs:2249
 msgid "Download this file?"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2026
+#: crates/tudi-gui/src/remote.rs:2251
 msgid "{} is {}. Download it to the cache?"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2031
+#: crates/tudi-gui/src/remote.rs:2256
 msgid "Download"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2054
+#: crates/tudi-gui/src/remote.rs:2279
 msgid "Downloading {}…"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2066
+#: crates/tudi-gui/src/remote.rs:2291
 msgid "Downloaded {}"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2069
+#: crates/tudi-gui/src/remote.rs:2294
 msgid "Could not download {}: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2076
+#: crates/tudi-gui/src/remote.rs:2301
 msgid "Could not open {}: {}"
 msgstr ""
 
@@ -1008,13 +1016,13 @@ msgid_plural "{} opens"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tudi-gui/src/browser.rs:1625 crates/tudi-gui/src/properties.rs:167
+#: crates/tudi-gui/src/browser.rs:1646 crates/tudi-gui/src/properties.rs:167
 msgid "{} file"
 msgid_plural "{} files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tudi-gui/src/browser.rs:1628 crates/tudi-gui/src/properties.rs:172
+#: crates/tudi-gui/src/browser.rs:1649 crates/tudi-gui/src/properties.rs:172
 msgid "{} folder"
 msgid_plural "{} folders"
 msgstr[0] ""

@@ -57,7 +57,7 @@ msgid "Cannot create folder: {}"
 msgstr "无法创建文件夹：{}"
 
 #: crates/tudi-gui/src/actions.rs:574 crates/tudi-gui/src/drop.rs:159
-#: crates/tudi-gui/src/remote.rs:2030 crates/tudi-gui/src/settings.rs:466
+#: crates/tudi-gui/src/remote.rs:2255 crates/tudi-gui/src/settings.rs:466
 msgid "Cancel"
 msgstr "取消"
 
@@ -317,54 +317,54 @@ msgstr "显示隐藏文件 (Ctrl+H)"
 msgid "Settings (Ctrl+,)"
 msgstr "设置 (Ctrl+,)"
 
-#: crates/tudi-gui/src/browser.rs:237 crates/tudi-gui/src/remote.rs:1142
+#: crates/tudi-gui/src/browser.rs:237 crates/tudi-gui/src/remote.rs:1266
 msgid "Remote buckets"
 msgstr "远程桶"
 
-#: crates/tudi-gui/src/browser.rs:479 crates/tudi-gui/src/crumbs.rs:56
+#: crates/tudi-gui/src/browser.rs:492 crates/tudi-gui/src/crumbs.rs:56
 msgid "Home"
 msgstr "主目录"
 
-#: crates/tudi-gui/src/browser.rs:481
+#: crates/tudi-gui/src/browser.rs:494
 msgid "File System"
 msgstr "文件系统"
 
-#: crates/tudi-gui/src/browser.rs:1341
+#: crates/tudi-gui/src/browser.rs:1362
 msgid "Zoom {}%"
 msgstr "缩放 {}%"
 
-#: crates/tudi-gui/src/browser.rs:1537 crates/tudi-gui/src/pane.rs:675
+#: crates/tudi-gui/src/browser.rs:1558 crates/tudi-gui/src/pane.rs:675
 #: crates/tudi-gui/src/settings.rs:115
 msgid "Name"
 msgstr "名称"
 
-#: crates/tudi-gui/src/browser.rs:1537 crates/tudi-gui/src/pane.rs:677
+#: crates/tudi-gui/src/browser.rs:1558 crates/tudi-gui/src/pane.rs:677
 #: crates/tudi-gui/src/properties.rs:229 crates/tudi-gui/src/settings.rs:115
 msgid "Size"
 msgstr "大小"
 
-#: crates/tudi-gui/src/browser.rs:1537 crates/tudi-gui/src/pane.rs:678
+#: crates/tudi-gui/src/browser.rs:1558 crates/tudi-gui/src/pane.rs:678
 #: crates/tudi-gui/src/properties.rs:242 crates/tudi-gui/src/settings.rs:115
 msgid "Modified"
 msgstr "修改时间"
 
-#: crates/tudi-gui/src/browser.rs:1633
+#: crates/tudi-gui/src/browser.rs:1654
 msgid "filtered by “{}”"
 msgstr "已筛选“{}”"
 
-#: crates/tudi-gui/src/browser.rs:1641
+#: crates/tudi-gui/src/browser.rs:1662
 msgid "{} free"
 msgstr "剩余 {}"
 
-#: crates/tudi-gui/src/browser.rs:1646
+#: crates/tudi-gui/src/browser.rs:1667
 msgid "{} selected"
 msgstr "已选 {} 项"
 
-#: crates/tudi-gui/src/browser.rs:2022
+#: crates/tudi-gui/src/browser.rs:2043
 msgid "List (Ctrl+1)"
 msgstr "列表 (Ctrl+1)"
 
-#: crates/tudi-gui/src/browser.rs:2024
+#: crates/tudi-gui/src/browser.rs:2045
 msgid "Thumbnails (Ctrl+2)"
 msgstr "缩略图 (Ctrl+2)"
 
@@ -564,100 +564,108 @@ msgstr "所选项目"
 msgid "Counting…"
 msgstr "正在统计…"
 
-#: crates/tudi-gui/src/remote.rs:87
+#: crates/tudi-gui/src/remote.rs:97
 msgid "Alibaba Cloud OSS"
 msgstr "阿里云 OSS"
 
-#: crates/tudi-gui/src/remote.rs:88
+#: crates/tudi-gui/src/remote.rs:98
 msgid "AWS S3"
 msgstr "AWS S3"
 
-#: crates/tudi-gui/src/remote.rs:89
+#: crates/tudi-gui/src/remote.rs:99
 msgid "Backblaze B2"
 msgstr "Backblaze B2"
 
-#: crates/tudi-gui/src/remote.rs:90
+#: crates/tudi-gui/src/remote.rs:100
+msgid "Dropbox"
+msgstr "Dropbox"
+
+#: crates/tudi-gui/src/remote.rs:101
 msgid "Google Drive"
 msgstr "Google 云端硬盘"
 
-#: crates/tudi-gui/src/remote.rs:91
+#: crates/tudi-gui/src/remote.rs:102
+msgid "WebDAV"
+msgstr "WebDAV"
+
+#: crates/tudi-gui/src/remote.rs:103
 msgid "FTP"
 msgstr "FTP"
 
-#: crates/tudi-gui/src/remote.rs:162
+#: crates/tudi-gui/src/remote.rs:184
 msgid "Could not read {}: {}"
 msgstr "无法读取 {}：{}"
 
-#: crates/tudi-gui/src/remote.rs:1149
+#: crates/tudi-gui/src/remote.rs:1273
 msgid "Double-click a row to expand or collapse"
 msgstr "双击一行展开或折叠"
 
-#: crates/tudi-gui/src/remote.rs:1158
+#: crates/tudi-gui/src/remote.rs:1282
 msgid "Back"
 msgstr "返回"
 
-#: crates/tudi-gui/src/remote.rs:1161
+#: crates/tudi-gui/src/remote.rs:1285
 msgid "Reload"
 msgstr "重新加载"
 
-#: crates/tudi-gui/src/remote.rs:1231 crates/tudi-gui/src/remote.rs:1354
-#: crates/tudi-gui/src/remote.rs:1893
+#: crates/tudi-gui/src/remote.rs:1356 crates/tudi-gui/src/remote.rs:1481
+#: crates/tudi-gui/src/remote.rs:2122
 msgid "Select a bucket in the sidebar."
 msgstr "在左侧选择一个桶。"
 
-#: crates/tudi-gui/src/remote.rs:1237
+#: crates/tudi-gui/src/remote.rs:1362
 msgid "Load more"
 msgstr "加载更多"
 
-#: crates/tudi-gui/src/remote.rs:1374
+#: crates/tudi-gui/src/remote.rs:1573
 msgid "{} accounts"
 msgstr "{} 个账号"
 
-#: crates/tudi-gui/src/remote.rs:1826
+#: crates/tudi-gui/src/remote.rs:2047
 msgid "Loading…"
 msgstr "正在加载…"
 
-#: crates/tudi-gui/src/remote.rs:1901
+#: crates/tudi-gui/src/remote.rs:2130
 msgid "This folder is empty."
 msgstr "这个文件夹是空的。"
 
-#: crates/tudi-gui/src/remote.rs:1903
+#: crates/tudi-gui/src/remote.rs:2132
 msgid "{} entries; more available"
 msgstr "{} 项；还有更多"
 
-#: crates/tudi-gui/src/remote.rs:1905
+#: crates/tudi-gui/src/remote.rs:2134
 msgid "{} entries"
 msgstr "{} 项"
 
-#: crates/tudi-gui/src/remote.rs:1913
+#: crates/tudi-gui/src/remote.rs:2142
 msgid "bucket: {} · {} objects"
 msgstr "桶合计：{} · {} 个对象"
 
-#: crates/tudi-gui/src/remote.rs:2024
+#: crates/tudi-gui/src/remote.rs:2249
 msgid "Download this file?"
 msgstr "下载这个文件？"
 
-#: crates/tudi-gui/src/remote.rs:2026
+#: crates/tudi-gui/src/remote.rs:2251
 msgid "{} is {}. Download it to the cache?"
 msgstr "{} 大小为 {}。下载到缓存吗？"
 
-#: crates/tudi-gui/src/remote.rs:2031
+#: crates/tudi-gui/src/remote.rs:2256
 msgid "Download"
 msgstr "下载"
 
-#: crates/tudi-gui/src/remote.rs:2054
+#: crates/tudi-gui/src/remote.rs:2279
 msgid "Downloading {}…"
 msgstr "正在下载 {}…"
 
-#: crates/tudi-gui/src/remote.rs:2066
+#: crates/tudi-gui/src/remote.rs:2291
 msgid "Downloaded {}"
 msgstr "已下载 {}"
 
-#: crates/tudi-gui/src/remote.rs:2069
+#: crates/tudi-gui/src/remote.rs:2294
 msgid "Could not download {}: {}"
 msgstr "无法下载 {}：{}"
 
-#: crates/tudi-gui/src/remote.rs:2076
+#: crates/tudi-gui/src/remote.rs:2301
 msgid "Could not open {}: {}"
 msgstr "无法打开 {}：{}"
 
@@ -1022,12 +1030,12 @@ msgid "{} open"
 msgid_plural "{} opens"
 msgstr[0] "打开 {} 次"
 
-#: crates/tudi-gui/src/browser.rs:1625 crates/tudi-gui/src/properties.rs:167
+#: crates/tudi-gui/src/browser.rs:1646 crates/tudi-gui/src/properties.rs:167
 msgid "{} file"
 msgid_plural "{} files"
 msgstr[0] "{} 个文件"
 
-#: crates/tudi-gui/src/browser.rs:1628 crates/tudi-gui/src/properties.rs:172
+#: crates/tudi-gui/src/browser.rs:1649 crates/tudi-gui/src/properties.rs:172
 msgid "{} folder"
 msgid_plural "{} folders"
 msgstr[0] "{} 个文件夹"

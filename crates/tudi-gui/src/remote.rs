@@ -60,7 +60,9 @@ pub enum Kind {
     Oss,
     Aws,
     B2,
+    Dropbox,
     Drive,
+    Webdav,
     Ftp,
 }
 
@@ -70,7 +72,9 @@ impl Kind {
             Kind::Oss => "oss",
             Kind::Aws => "aws",
             Kind::B2 => "b2",
+            Kind::Dropbox => "dropbox",
             Kind::Drive => "drive",
+            Kind::Webdav => "webdav",
             Kind::Ftp => "ftp",
         }
     }
@@ -80,7 +84,9 @@ impl Kind {
             "oss" => Kind::Oss,
             "aws" => Kind::Aws,
             "b2" => Kind::B2,
+            "dropbox" => Kind::Dropbox,
             "drive" => Kind::Drive,
+            "webdav" => Kind::Webdav,
             "ftp" => Kind::Ftp,
             _ => return None,
         })
@@ -91,13 +97,23 @@ impl Kind {
             Kind::Oss => tr("Alibaba Cloud OSS"),
             Kind::Aws => tr("AWS S3"),
             Kind::B2 => tr("Backblaze B2"),
+            Kind::Dropbox => tr("Dropbox"),
             Kind::Drive => tr("Google Drive"),
+            Kind::Webdav => tr("WebDAV"),
             Kind::Ftp => tr("FTP"),
         }
     }
 }
 
-const KIND_ORDER: [Kind; 5] = [Kind::Oss, Kind::Aws, Kind::B2, Kind::Drive, Kind::Ftp];
+const KIND_ORDER: [Kind; 7] = [
+    Kind::Oss,
+    Kind::Aws,
+    Kind::B2,
+    Kind::Dropbox,
+    Kind::Drive,
+    Kind::Webdav,
+    Kind::Ftp,
+];
 
 #[derive(Clone, Debug)]
 struct Account {
@@ -143,7 +159,9 @@ fn load_accounts() -> (Vec<Account>, Option<String>) {
                     let profile = a.profile.clone().unwrap_or_else(|| "default".into());
                     let remote = a.remote.clone().unwrap_or_else(|| match kind {
                         Kind::B2 => "b2".into(),
+                        Kind::Dropbox => "dropbox".into(),
                         Kind::Drive => "drive".into(),
+                        Kind::Webdav => "webdav".into(),
                         Kind::Ftp => "my-ftp".into(),
                         _ => String::new(),
                     });
@@ -225,7 +243,9 @@ fn rclone_accounts() -> Vec<Account> {
         }
         let kind = match value.trim() {
             "b2" => Kind::B2,
+            "dropbox" => Kind::Dropbox,
             "drive" => Kind::Drive,
+            "webdav" => Kind::Webdav,
             "ftp" => Kind::Ftp,
             _ => continue,
         };

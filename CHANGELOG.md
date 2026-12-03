@@ -5,7 +5,7 @@
 - Remote buckets in the sidebar: the local tree above, the remote tree
   below,
   grouped by cloud provider (Alibaba Cloud OSS, AWS S3, Backblaze B2,
-  Google Drive, FTP), then account, bucket and common prefix. Expanding
+  Dropbox, Google Drive, WebDAV, FTP), then account, bucket and common prefix. Expanding
   is lazy; a failed request marks only that node, never local browsing.
   Selecting a bucket or prefix lists its first page (200 entries) in the
   details list with “Load more”; files download to the cache and open

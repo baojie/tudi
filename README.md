@@ -11,7 +11,7 @@ keyboard-reachable bookmarks.
 **Status:** 0.1.2, a preview: browsing with tabs and a side-by-side view,
 thumbnails, live updates, folder history, memory search, bookmarks and
 launchers work; remote buckets (Alibaba Cloud OSS, AWS S3, Backblaze B2,
-Google Drive, FTP) appear in the sidebar tree and their contents in the
+Dropbox, Google Drive, WebDAV, FTP) appear in the sidebar tree and their contents in the
 details list, a page at a time; the fanotify helper and the polished
 release are planned (see `docs/PLAN.md` and `CHANGELOG.md`).
 
