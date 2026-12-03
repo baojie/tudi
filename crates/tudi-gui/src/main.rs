@@ -304,7 +304,7 @@ impl App {
                 self.open_window(app, None);
             }
             if let Some(b) = self.browsers.borrow().last().cloned() {
-                crate::remote::open(&b.window);
+                b.show_remote();
             }
             return;
         }

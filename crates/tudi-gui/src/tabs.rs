@@ -534,6 +534,7 @@ impl Browser {
     /// Make `tab` the active tab (and the one its side shows): the tree,
     /// path bar, title and status bar follow it.
     pub(crate) fn activate_tab(self: &Rc<Self>, tab: &Rc<Tab>) {
+        self.show_local();
         let changed = !self.is_active(tab);
         if changed {
             self.active.replace(tab.clone());

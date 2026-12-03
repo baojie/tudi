@@ -1,32 +1,34 @@
-//! Remote buckets: browse Alibaba Cloud OSS and AWS S3 a page at a time.
+//! Remote buckets in the sidebar tree and the details list.
 //!
-//! A bucket can hold tens of millions of objects, so listing it whole
-//! would freeze the UI and cost time. This view lists the
-//! buckets one per row and asks for `PAGE` entries at a time; the
-//! continuation token is followed only when the user presses “Load more”.
+//! The tree groups sources by cloud provider, then account, bucket and
+//! common prefix. Nothing is fetched until the user expands a node or
+//! selects a bucket; a network failure marks that node (or the list's
+//! status line) and never touches local browsing, because every request
+//! runs on a helper thread and its result is applied only if the node is
+//! still the one that asked.
 //!
-//! Nothing is mounted. Credentials stay in the CLIs' own configuration:
-//! Aliyun profiles from `~/.aliyun/config.json`, the AWS CLI's profile
-//! chain. `ossutil` and `aws` must be installed; their subprocess calls run
-//! on helper threads like every other I/O in tudi, and the main thread only
-//! applies results.
+//! No mount, no index: a bucket or prefix shows the first `PAGE` entries of
+//! one level (`ListObjectsV2` with `delimiter=/` for OSS/S3; `rclone
+//! lsjson --max-depth 1` for B2/Drive/FTP) and “Load more” fetches the next
+//! page. Credentials stay in the CLIs' own configuration: Aliyun profiles
+//! (`~/.aliyun/config.json`), AWS (`~/.aws`), rclone (`~/.config/rclone`).
 //!
-//! Accounts are read from `$XDG_CONFIG_HOME/tudi/remote.toml` when it
-//! exists, and otherwise detected from the installed CLIs:
+//! Accounts are configured in `$XDG_CONFIG_HOME/tudi/remote.toml` when it
+//! exists, and otherwise detected from those CLIs:
 //!
 //! ```toml
 //! [[account]]
-//! provider = "oss"
+//! kind = "oss"          # oss | aws | b2 | drive | ftp
 //! name = "Aliyun (work)"
-//! profile = "work"
+//! profile = "work"      # oss/aws: CLI profile
 //!
 //! [[account]]
-//! provider = "aws"
-//! name = "AWS"
-//! profile = "default"
+//! kind = "b2"
+//! name = "Backblaze B2"
+//! remote = "b2"         # rclone remote
 //! ```
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -40,45 +42,78 @@ use serde::Deserialize;
 
 use crate::i18n::{fill, tr};
 
-/// Entries requested per ListObjectsV2 call. The first page is what the
-/// view shows; “Load more” fetches the next one.
-const PAGE: u32 = 200;
-/// Ask before downloading a file larger than this (bytes): egress costs
-/// money and the file may be huge.
+/// Entries requested per page.
+const PAGE: usize = 200;
+/// Ask before downloading a file larger than this (bytes).
 const CONFIRM_BYTES: u64 = 100_000_000;
-/// Subprocess timeout for listings; downloads get more.
 const LIST_TIMEOUT: u64 = 60;
 const COPY_TIMEOUT: u64 = 3600;
 
-thread_local! {
-    static OPEN: RefCell<Option<Rc<Remote>>> = const { RefCell::new(None) };
+// ------------------------------------------------------------- providers
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Oss,
+    Aws,
+    B2,
+    Drive,
+    Ftp,
 }
 
-/// Open the remote-buckets window (or raise it), transient for `parent`.
-pub fn open(parent: &impl IsA<gtk::Window>) {
-    OPEN.with(|slot| {
-        if let Some(r) = slot.borrow().as_ref() {
-            r.window.present();
-            return;
+impl Kind {
+    fn id(self) -> &'static str {
+        match self {
+            Kind::Oss => "oss",
+            Kind::Aws => "aws",
+            Kind::B2 => "b2",
+            Kind::Drive => "drive",
+            Kind::Ftp => "ftp",
         }
-        let r = Remote::new(parent);
-        *slot.borrow_mut() = Some(r.clone());
-        r.window.present();
-    });
+    }
+
+    fn from_id(id: &str) -> Option<Self> {
+        Some(match id {
+            "oss" => Kind::Oss,
+            "aws" => Kind::Aws,
+            "b2" => Kind::B2,
+            "drive" => Kind::Drive,
+            "ftp" => Kind::Ftp,
+            _ => return None,
+        })
+    }
+
+    fn label(self) -> String {
+        match self {
+            Kind::Oss => tr("Alibaba Cloud OSS"),
+            Kind::Aws => tr("AWS S3"),
+            Kind::B2 => tr("Backblaze B2"),
+            Kind::Drive => tr("Google Drive"),
+            Kind::Ftp => tr("FTP"),
+        }
+    }
 }
 
-// ---------------------------------------------------------------- config
+const KIND_ORDER: [Kind; 5] = [Kind::Oss, Kind::Aws, Kind::B2, Kind::Drive, Kind::Ftp];
+
+#[derive(Clone, Debug)]
+struct Account {
+    kind: Kind,
+    name: String,
+    /// OSS/AWS profile.
+    profile: String,
+    /// rclone remote.
+    remote: String,
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 struct AccountCfg {
-    /// `oss` (Alibaba Cloud OSS) or `aws` (AWS S3).
-    provider: String,
-    /// Shown next to each bucket; defaults to the provider and profile.
+    kind: String,
     #[serde(default)]
     name: Option<String>,
-    /// Profile in the provider CLI's own configuration.
     #[serde(default)]
     profile: Option<String>,
+    #[serde(default)]
+    remote: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -87,45 +122,41 @@ struct RemoteCfg {
     accounts: Vec<AccountCfg>,
 }
 
-impl AccountCfg {
-    fn provider(&self) -> &str {
-        if self.provider.is_empty() {
-            "oss"
-        } else {
-            &self.provider
-        }
-    }
-
-    fn profile(&self) -> &str {
-        self.profile.as_deref().unwrap_or("default")
-    }
-
-    fn label(&self) -> String {
-        if let Some(name) = &self.name {
-            return name.clone();
-        }
-        match self.provider() {
-            "aws" => format!("AWS ({})", self.profile()),
-            _ => format!("Aliyun ({})", self.profile()),
-        }
-    }
-}
-
-/// The configured accounts, plus a parse error to show if `remote.toml` is
-/// malformed.
-fn load_accounts() -> (Vec<AccountCfg>, Option<String>) {
+/// Accounts from `remote.toml`, or detected from the CLIs; plus an error to
+/// show when the file is malformed.
+fn load_accounts() -> (Vec<Account>, Option<String>) {
     let path = tudi_core::config::config_dir().map(|d| d.join("remote.toml"));
     if let Some(p) = path
         && let Ok(text) = std::fs::read_to_string(&p)
     {
         return match toml::from_str::<RemoteCfg>(&text) {
-            Ok(c) => (
-                c.accounts
-                    .into_iter()
-                    .filter(|a| matches!(a.provider(), "oss" | "aws"))
-                    .collect(),
-                None,
-            ),
+            Ok(c) => {
+                let mut accounts = Vec::new();
+                for a in c.accounts {
+                    let Some(kind) = Kind::from_id(&a.kind) else {
+                        continue;
+                    };
+                    let profile = a.profile.clone().unwrap_or_else(|| "default".into());
+                    let remote = a.remote.clone().unwrap_or_else(|| match kind {
+                        Kind::B2 => "b2".into(),
+                        Kind::Drive => "drive".into(),
+                        Kind::Ftp => "my-ftp".into(),
+                        _ => String::new(),
+                    });
+                    let name = a.name.clone().unwrap_or_else(|| match kind {
+                        Kind::Oss => format!("Aliyun ({profile})"),
+                        Kind::Aws => format!("AWS ({profile})"),
+                        _ => format!("{} ({remote})", kind.label()),
+                    });
+                    accounts.push(Account {
+                        kind,
+                        name,
+                        profile,
+                        remote,
+                    });
+                }
+                (accounts, None)
+            }
             Err(e) => (
                 Vec::new(),
                 Some(fill(&tr("Could not read {}: {}"), &[&p.display(), &e])),
@@ -135,10 +166,9 @@ fn load_accounts() -> (Vec<AccountCfg>, Option<String>) {
     (detect_accounts(), None)
 }
 
-/// Zero-config default: every Aliyun CLI profile with a static AccessKey,
-/// plus the AWS CLI's default profile when it has credentials.
-fn detect_accounts() -> Vec<AccountCfg> {
+fn detect_accounts() -> Vec<Account> {
     let mut out = Vec::new();
+    // Aliyun CLI profiles with a static AccessKey.
     let cfg = glib::home_dir().join(".aliyun/config.json");
     if let Ok(text) = std::fs::read_to_string(cfg)
         && let Ok(v) = serde_json::from_str::<serde_json::Value>(&text)
@@ -149,18 +179,57 @@ fn detect_accounts() -> Vec<AccountCfg> {
             if name.is_empty() || ak.is_empty() {
                 continue;
             }
-            out.push(AccountCfg {
-                provider: "oss".into(),
-                name: Some(format!("Aliyun ({name})")),
-                profile: Some(name.into()),
+            out.push(Account {
+                kind: Kind::Oss,
+                name: format!("Aliyun ({name})"),
+                profile: name.into(),
+                remote: String::new(),
             });
         }
     }
     if glib::home_dir().join(".aws/credentials").exists() {
-        out.push(AccountCfg {
-            provider: "aws".into(),
-            name: Some("AWS".into()),
-            profile: Some("default".into()),
+        out.push(Account {
+            kind: Kind::Aws,
+            name: "AWS".into(),
+            profile: "default".into(),
+            remote: String::new(),
+        });
+    }
+    out.extend(rclone_accounts());
+    out
+}
+
+/// rclone remotes of the types this view understands.
+fn rclone_accounts() -> Vec<Account> {
+    let path = glib::home_dir().join(".config/rclone/rclone.conf");
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut section = String::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            section = name.trim().to_string();
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() != "type" || section.is_empty() {
+            continue;
+        }
+        let kind = match value.trim() {
+            "b2" => Kind::B2,
+            "drive" => Kind::Drive,
+            "ftp" => Kind::Ftp,
+            _ => continue,
+        };
+        out.push(Account {
+            kind,
+            name: format!("{} ({section})", kind.label()),
+            profile: String::new(),
+            remote: section.clone(),
         });
     }
     out
@@ -170,13 +239,12 @@ fn detect_accounts() -> Vec<AccountCfg> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct BucketRef {
-    provider: String,
+    kind: Kind,
     account: String,
     profile: String,
+    remote: String,
     name: String,
-    /// Empty for an AWS bucket until its location is looked up.
     region: String,
-    /// Alibaba OSS only: the bucket's public endpoint.
     endpoint: String,
     storage: String,
 }
@@ -185,7 +253,6 @@ struct BucketRef {
 struct ObjInfo {
     key: String,
     size: u64,
-    /// ISO 8601, as the API returned it.
     modified: Option<String>,
     storage: String,
 }
@@ -195,7 +262,6 @@ struct Page {
     prefixes: Vec<String>,
     objects: Vec<ObjInfo>,
     next: Option<String>,
-    /// The bucket's region, when the worker had to look it up.
     region: Option<String>,
 }
 
@@ -300,15 +366,16 @@ fn oss_credentials(profile: &str) -> Result<(String, String, String), String> {
     Ok((ak.to_string(), sk.to_string(), region.to_string()))
 }
 
-fn list_account(acct: &AccountCfg) -> Result<Vec<BucketRef>, String> {
-    match acct.provider() {
-        "aws" => list_aws_buckets(acct),
-        _ => list_oss_buckets(acct),
+fn list_account(acct: &Account) -> Result<Vec<BucketRef>, String> {
+    match acct.kind {
+        Kind::Oss => list_oss_buckets(acct),
+        Kind::Aws => list_aws_buckets(acct),
+        _ => list_rclone_buckets(acct),
     }
 }
 
-fn list_oss_buckets(acct: &AccountCfg) -> Result<Vec<BucketRef>, String> {
-    let (ak, sk, region) = oss_credentials(acct.profile())?;
+fn list_oss_buckets(acct: &Account) -> Result<Vec<BucketRef>, String> {
+    let (ak, sk, region) = oss_credentials(&acct.profile)?;
     let endpoint = format!("oss-{region}.aliyuncs.com");
     let mut cmd = Command::new(ossutil());
     cmd.args([
@@ -349,9 +416,10 @@ fn list_oss_buckets(acct: &AccountCfg) -> Result<Vec<BucketRef>, String> {
             })
             .unwrap_or_default();
         buckets.push(BucketRef {
-            provider: "oss".into(),
-            account: acct.label(),
-            profile: acct.profile().into(),
+            kind: Kind::Oss,
+            account: acct.name.clone(),
+            profile: acct.profile.clone(),
+            remote: String::new(),
             name: name.into(),
             region,
             endpoint: b["ExtranetEndpoint"].as_str().unwrap_or("").into(),
@@ -361,13 +429,13 @@ fn list_oss_buckets(acct: &AccountCfg) -> Result<Vec<BucketRef>, String> {
     Ok(buckets)
 }
 
-fn list_aws_buckets(acct: &AccountCfg) -> Result<Vec<BucketRef>, String> {
+fn list_aws_buckets(acct: &Account) -> Result<Vec<BucketRef>, String> {
     let mut cmd = Command::new("aws");
     cmd.args([
         "s3api",
         "list-buckets",
         "--profile",
-        acct.profile(),
+        &acct.profile,
         "--output",
         "json",
     ]);
@@ -382,11 +450,57 @@ fn list_aws_buckets(acct: &AccountCfg) -> Result<Vec<BucketRef>, String> {
             continue;
         };
         buckets.push(BucketRef {
-            provider: "aws".into(),
-            account: acct.label(),
-            profile: acct.profile().into(),
+            kind: Kind::Aws,
+            account: acct.name.clone(),
+            profile: acct.profile.clone(),
+            remote: String::new(),
             name: name.into(),
             region: b["BucketRegion"].as_str().unwrap_or("").into(),
+            endpoint: String::new(),
+            storage: String::new(),
+        });
+    }
+    Ok(buckets)
+}
+
+#[derive(Deserialize)]
+struct RcloneEntry {
+    #[serde(rename = "Path")]
+    path: String,
+    #[serde(rename = "Size", default)]
+    size: i64,
+    #[serde(rename = "ModTime", default)]
+    mod_time: Option<String>,
+    #[serde(rename = "IsDir", default)]
+    is_dir: bool,
+}
+
+fn rclone_lsjson(spec: &str, dirs_only: bool) -> Result<Vec<RcloneEntry>, String> {
+    let mut cmd = Command::new("rclone");
+    cmd.args(["lsjson", spec, "--max-depth", "1"]);
+    if dirs_only {
+        cmd.arg("--dirs-only");
+    }
+    let out = run(&mut cmd, LIST_TIMEOUT)?;
+    if !out.ok {
+        return Err(failure("rclone lsjson", &out));
+    }
+    serde_json::from_str(&out.stdout)
+        .map_err(|e| format!("unexpected rclone output ({e}): {}", out.stdout.trim()))
+}
+
+fn list_rclone_buckets(acct: &Account) -> Result<Vec<BucketRef>, String> {
+    let spec = format!("{}:", acct.remote);
+    let entries = rclone_lsjson(&spec, true)?;
+    let mut buckets = Vec::new();
+    for e in entries.into_iter().filter(|e| e.is_dir) {
+        buckets.push(BucketRef {
+            kind: acct.kind,
+            account: acct.name.clone(),
+            profile: String::new(),
+            remote: acct.remote.clone(),
+            name: e.path,
+            region: String::new(),
             endpoint: String::new(),
             storage: String::new(),
         });
@@ -425,99 +539,163 @@ fn list_page(
     prefix: &str,
     token: Option<String>,
 ) -> Result<Page, String> {
-    let region = match region_hint {
-        Some(r) if !r.is_empty() => r,
-        _ => bucket.region.clone(),
-    };
-    let region = if region.is_empty() {
-        if bucket.provider == "aws" {
-            aws_region(bucket)?
-        } else {
-            String::new()
-        }
-    } else {
-        region
-    };
-    if bucket.provider == "aws" {
-        let mut cmd = Command::new("aws");
-        let mut args = vec![
-            "s3api".to_string(),
-            "list-objects-v2".to_string(),
-            "--bucket".to_string(),
-            bucket.name.clone(),
-            "--region".to_string(),
-            region.clone(),
-            "--profile".to_string(),
-            bucket.profile.clone(),
-            "--max-keys".to_string(),
-            PAGE.to_string(),
-            "--delimiter".to_string(),
-            "/".to_string(),
-            "--output".to_string(),
-            "json".to_string(),
-        ];
-        if !prefix.is_empty() {
-            args.push("--prefix".into());
-            args.push(prefix.into());
-        }
-        if let Some(t) = &token {
-            args.push("--continuation-token".into());
-            args.push(t.clone());
-        }
-        cmd.args(&args);
-        let out = run(&mut cmd, LIST_TIMEOUT)?;
-        if !out.ok {
-            return Err(failure("aws list-objects-v2", &out));
-        }
-        let v = parse_json("aws", &out.stdout)?;
-        let mut page = parse_page(&v, true, prefix);
-        page.region = Some(region);
-        Ok(page)
-    } else {
-        let (ak, sk, _) = oss_credentials(&bucket.profile)?;
-        let endpoint = if bucket.endpoint.is_empty() {
-            format!("oss-{region}.aliyuncs.com")
-        } else {
-            bucket.endpoint.clone()
-        };
-        let mut cmd = Command::new(ossutil());
-        let mut args = vec![
-            "api".to_string(),
-            "list-objects-v2".to_string(),
-            "--bucket".to_string(),
-            bucket.name.clone(),
-            "--endpoint".to_string(),
-            endpoint,
-            "--region".to_string(),
-            region.clone(),
-            "--max-keys".to_string(),
-            PAGE.to_string(),
-            "--delimiter".to_string(),
-            "/".to_string(),
-            "--output-format".to_string(),
-            "json".to_string(),
-            "-q".to_string(),
-        ];
-        if !prefix.is_empty() {
-            args.push("--prefix".into());
-            args.push(prefix.into());
-        }
-        if let Some(t) = &token {
-            args.push("--continuation-token".into());
-            args.push(t.clone());
-        }
-        cmd.args(&args);
-        cmd.env("OSS_ACCESS_KEY_ID", &ak)
-            .env("OSS_ACCESS_KEY_SECRET", &sk);
-        let out = run(&mut cmd, LIST_TIMEOUT)?;
-        if !out.ok {
-            return Err(failure("ossutil list-objects-v2", &out));
-        }
-        let v = parse_json("ossutil", &out.stdout)?;
-        let mut page = parse_page(&v, false, prefix);
-        page.region = Some(region);
-        Ok(page)
+    match bucket.kind {
+        Kind::Oss => oss_list_page(bucket, region_hint, prefix, token),
+        Kind::Aws => aws_list_page(bucket, region_hint, prefix, token),
+        _ => rclone_page(bucket, prefix, token),
     }
+}
+
+fn oss_list_page(
+    bucket: &BucketRef,
+    region_hint: Option<String>,
+    prefix: &str,
+    token: Option<String>,
+) -> Result<Page, String> {
+    let (ak, sk, _) = oss_credentials(&bucket.profile)?;
+    let region = region_hint
+        .filter(|r| !r.is_empty())
+        .unwrap_or_else(|| bucket.region.clone());
+    if region.is_empty() {
+        return Err("the bucket has no region".into());
+    }
+    let endpoint = if bucket.endpoint.is_empty() {
+        format!("oss-{region}.aliyuncs.com")
+    } else {
+        bucket.endpoint.clone()
+    };
+    let mut cmd = Command::new(ossutil());
+    let mut args = vec![
+        "api".to_string(),
+        "list-objects-v2".to_string(),
+        "--bucket".to_string(),
+        bucket.name.clone(),
+        "--endpoint".to_string(),
+        endpoint,
+        "--region".to_string(),
+        region.clone(),
+        "--max-keys".to_string(),
+        PAGE.to_string(),
+        "--delimiter".to_string(),
+        "/".to_string(),
+        "--output-format".to_string(),
+        "json".to_string(),
+        "-q".to_string(),
+    ];
+    if !prefix.is_empty() {
+        args.push("--prefix".into());
+        args.push(prefix.into());
+    }
+    if let Some(t) = &token {
+        args.push("--continuation-token".into());
+        args.push(t.clone());
+    }
+    cmd.args(&args);
+    cmd.env("OSS_ACCESS_KEY_ID", &ak)
+        .env("OSS_ACCESS_KEY_SECRET", &sk);
+    let out = run(&mut cmd, LIST_TIMEOUT)?;
+    if !out.ok {
+        return Err(failure("ossutil list-objects-v2", &out));
+    }
+    let v = parse_json("ossutil", &out.stdout)?;
+    let mut page = parse_page(&v, false, prefix);
+    page.region = Some(region);
+    Ok(page)
+}
+
+fn aws_list_page(
+    bucket: &BucketRef,
+    region_hint: Option<String>,
+    prefix: &str,
+    token: Option<String>,
+) -> Result<Page, String> {
+    let region = match region_hint.filter(|r| !r.is_empty()) {
+        Some(r) => r,
+        None if !bucket.region.is_empty() => bucket.region.clone(),
+        None => aws_region(bucket)?,
+    };
+    let mut cmd = Command::new("aws");
+    let mut args = vec![
+        "s3api".to_string(),
+        "list-objects-v2".to_string(),
+        "--bucket".to_string(),
+        bucket.name.clone(),
+        "--region".to_string(),
+        region.clone(),
+        "--profile".to_string(),
+        bucket.profile.clone(),
+        "--max-keys".to_string(),
+        PAGE.to_string(),
+        "--delimiter".to_string(),
+        "/".to_string(),
+        "--output".to_string(),
+        "json".to_string(),
+    ];
+    if !prefix.is_empty() {
+        args.push("--prefix".into());
+        args.push(prefix.into());
+    }
+    if let Some(t) = &token {
+        args.push("--continuation-token".into());
+        args.push(t.clone());
+    }
+    cmd.args(&args);
+    let out = run(&mut cmd, LIST_TIMEOUT)?;
+    if !out.ok {
+        return Err(failure("aws list-objects-v2", &out));
+    }
+    let v = parse_json("aws", &out.stdout)?;
+    let mut page = parse_page(&v, true, prefix);
+    page.region = Some(region);
+    Ok(page)
+}
+
+/// rclone has no paged listing, so fetch the folder once and page the result
+/// in memory; personal folders are small, and the call still happens on a
+/// worker thread.
+fn rclone_page(bucket: &BucketRef, prefix: &str, token: Option<String>) -> Result<Page, String> {
+    let mut path = bucket.name.clone();
+    let prefix = prefix.trim_end_matches('/');
+    if !prefix.is_empty() {
+        path.push('/');
+        path.push_str(prefix);
+    }
+    let spec = format!("{}:{}", bucket.remote, path);
+    let entries = rclone_lsjson(&spec, false)?;
+    let base = if prefix.is_empty() {
+        String::new()
+    } else {
+        format!("{prefix}/")
+    };
+    let mut prefixes = Vec::new();
+    let mut objects = Vec::new();
+    for e in entries {
+        if e.is_dir {
+            prefixes.push(format!("{base}{}/", e.path.trim_end_matches('/')));
+        } else {
+            objects.push(ObjInfo {
+                key: format!("{base}{}", e.path),
+                size: e.size.max(0) as u64,
+                modified: e.mod_time.clone(),
+                storage: String::new(),
+            });
+        }
+    }
+    let start: usize = token.as_deref().and_then(|t| t.parse().ok()).unwrap_or(0);
+    let total = prefixes.len() + objects.len();
+    let end = (start + PAGE).min(total);
+    let mut page = Page::default();
+    for i in start..end {
+        if i < prefixes.len() {
+            page.prefixes.push(prefixes[i].clone());
+        } else {
+            page.objects.push(objects[i - prefixes.len()].clone());
+        }
+    }
+    if end < total {
+        page.next = Some(end.to_string());
+    }
+    Ok(page)
 }
 
 /// One page of a ListObjectsV2 reply, in both providers' JSON dialect.
@@ -545,7 +723,6 @@ fn parse_page(v: &serde_json::Value, url_encoded: bool, prefix: &str) -> Page {
         } else {
             key.to_string()
         };
-        // A "folder object" ("dir/") duplicates a common prefix.
         if key.ends_with('/') || key == prefix {
             continue;
         }
@@ -606,51 +783,70 @@ fn download_object(bucket: &BucketRef, key: &str, dest: &Path) -> Result<(), Str
     let dest = dest
         .to_str()
         .ok_or_else(|| "cache path is not UTF-8".to_string())?;
-    let region = if bucket.region.is_empty() && bucket.provider == "aws" {
-        aws_region(bucket)?
-    } else {
-        bucket.region.clone()
-    };
-    if bucket.provider == "aws" {
-        let mut cmd = Command::new("aws");
-        cmd.args([
-            "s3",
-            "cp",
-            &format!("s3://{}/{}", bucket.name, key),
-            dest,
-            "--region",
-            &region,
-            "--profile",
-            &bucket.profile,
-            "--only-show-errors",
-        ]);
-        let out = run(&mut cmd, COPY_TIMEOUT)?;
-        if !out.ok {
-            return Err(failure("aws s3 cp", &out));
+    match bucket.kind {
+        Kind::Oss => {
+            let (ak, sk, _) = oss_credentials(&bucket.profile)?;
+            let region = bucket.region.clone();
+            if region.is_empty() {
+                return Err("the bucket has no region".into());
+            }
+            let endpoint = if bucket.endpoint.is_empty() {
+                format!("oss-{region}.aliyuncs.com")
+            } else {
+                bucket.endpoint.clone()
+            };
+            let mut cmd = Command::new(ossutil());
+            cmd.args([
+                "cp",
+                &format!("oss://{}/{}", bucket.name, key),
+                dest,
+                "-e",
+                &endpoint,
+                "--region",
+                &region,
+                "-q",
+            ]);
+            cmd.env("OSS_ACCESS_KEY_ID", &ak)
+                .env("OSS_ACCESS_KEY_SECRET", &sk);
+            let out = run(&mut cmd, COPY_TIMEOUT)?;
+            if !out.ok {
+                return Err(failure("ossutil cp", &out));
+            }
         }
-    } else {
-        let (ak, sk, _) = oss_credentials(&bucket.profile)?;
-        let endpoint = if bucket.endpoint.is_empty() {
-            format!("oss-{region}.aliyuncs.com")
-        } else {
-            bucket.endpoint.clone()
-        };
-        let mut cmd = Command::new(ossutil());
-        cmd.args([
-            "cp",
-            &format!("oss://{}/{}", bucket.name, key),
-            dest,
-            "-e",
-            &endpoint,
-            "--region",
-            &region,
-            "-q",
-        ]);
-        cmd.env("OSS_ACCESS_KEY_ID", &ak)
-            .env("OSS_ACCESS_KEY_SECRET", &sk);
-        let out = run(&mut cmd, COPY_TIMEOUT)?;
-        if !out.ok {
-            return Err(failure("ossutil cp", &out));
+        Kind::Aws => {
+            let region = if bucket.region.is_empty() {
+                aws_region(bucket)?
+            } else {
+                bucket.region.clone()
+            };
+            let mut cmd = Command::new("aws");
+            cmd.args([
+                "s3",
+                "cp",
+                &format!("s3://{}/{}", bucket.name, key),
+                dest,
+                "--region",
+                &region,
+                "--profile",
+                &bucket.profile,
+                "--only-show-errors",
+            ]);
+            let out = run(&mut cmd, COPY_TIMEOUT)?;
+            if !out.ok {
+                return Err(failure("aws s3 cp", &out));
+            }
+        }
+        _ => {
+            let mut cmd = Command::new("rclone");
+            cmd.args([
+                "copyto",
+                &format!("{}:{}/{}", bucket.remote, bucket.name, key),
+                dest,
+            ]);
+            let out = run(&mut cmd, COPY_TIMEOUT)?;
+            if !out.ok {
+                return Err(failure("rclone copyto", &out));
+            }
         }
     }
     Ok(())
@@ -658,6 +854,10 @@ fn download_object(bucket: &BucketRef, key: &str, dest: &Path) -> Result<(), Str
 
 /// Cache path for a downloaded object. Components are sanitized so a key
 /// can never escape the cache directory.
+fn cache_bucket(bucket: &BucketRef) -> String {
+    format!("{}-{}-{}", bucket.kind.id(), bucket.account, bucket.name)
+}
+
 fn cache_path(bucket: &str, key: &str) -> PathBuf {
     let mut path = glib::user_cache_dir().join("tudi").join("remote");
     for part in [bucket].into_iter().chain(key.split('/')) {
@@ -673,43 +873,57 @@ fn cache_path(bucket: &str, key: &str) -> PathBuf {
     path
 }
 
-// ------------------------------------------------------------------- ui
+// ------------------------------------------------------------------ tree
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RowKind {
+enum ItemKind {
+    Group(Kind),
+    Account,
     Bucket,
-    Folder,
-    File,
-    More,
+    Prefix,
 }
 
-/// A row is self-describing so the list factory never reaches back into
-/// shared state while binding.
 #[derive(Clone)]
-struct Row {
-    kind: RowKind,
+struct Item {
+    id: u64,
+    depth: u16,
+    kind: ItemKind,
     label: String,
     meta: String,
+    expanded: bool,
+    loading: bool,
+    loaded: bool,
+    error: Option<String>,
+    /// Bumped on every expansion; a reply from an older one is dropped.
+    req: u64,
+    account: usize,
     bucket: Option<BucketRef>,
-    prefix: Option<String>,
-    key: Option<String>,
+    prefix: String,
+}
+
+#[derive(Clone)]
+struct Row {
+    folder: bool,
+    label: String,
+    meta: String,
+    bucket: BucketRef,
+    prefix: String,
+    key: String,
     size: u64,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum Level {
-    Root,
-    Bucket(BucketRef),
-    Prefix(BucketRef, String),
-}
-
 enum Msg {
-    Buckets {
-        serial: u64,
-        idx: usize,
+    TreeBuckets {
+        id: u64,
+        req: u64,
         result: Result<Vec<BucketRef>, String>,
     },
-    Page {
+    TreePrefixes {
+        id: u64,
+        req: u64,
+        result: Result<Page, String>,
+    },
+    PanePage {
         serial: u64,
         append: bool,
         result: Result<Page, String>,
@@ -720,22 +934,33 @@ enum Msg {
     },
 }
 
-struct State {
+struct PaneState {
+    bucket: BucketRef,
+    prefix: String,
+    stack: Vec<(BucketRef, String)>,
     serial: u64,
-    accounts: Vec<AccountCfg>,
-    buckets: Vec<BucketRef>,
-    results: Vec<Option<Result<Vec<BucketRef>, String>>>,
-    level: Level,
-    stack: Vec<Level>,
     token: Option<String>,
-    /// `(provider, bucket)` → region, once a page or download resolved it
-    /// (AWS only; OSS buckets know theirs from the bucket list).
-    regions: HashMap<(String, String), String>,
     loading: bool,
 }
 
-struct Remote {
-    window: adw::Window,
+struct State {
+    accounts: Vec<Account>,
+    items: Vec<Item>,
+    next_id: u64,
+    selected: Option<u64>,
+    /// `(kind, bucket)` → region, for AWS.
+    regions: HashMap<(String, String), String>,
+    pane: Option<PaneState>,
+}
+
+// --------------------------------------------------------------- section
+
+pub struct RemoteSection {
+    sidebar: gtk::Box,
+    pane: gtk::Box,
+    tree_list: gtk::ListView,
+    tree_store: gio::ListStore,
+    tree_sel: gtk::SingleSelection,
     list: gtk::ListView,
     store: gio::ListStore,
     back: gtk::Button,
@@ -744,14 +969,153 @@ struct Remote {
     status: gtk::Label,
     spinner: gtk::Spinner,
     more: gtk::Button,
-    toasts: adw::ToastOverlay,
     tx: async_channel::Sender<Msg>,
     state: RefCell<State>,
+    on_show: RefCell<Option<Box<dyn Fn()>>>,
+    suppress: Cell<bool>,
 }
 
-impl Remote {
-    fn new(parent: &impl IsA<gtk::Window>) -> Rc<Self> {
+impl RemoteSection {
+    pub fn new() -> Rc<Self> {
         let (accounts, config_error) = load_accounts();
+
+        // ---- tree
+        let tree_store = gio::ListStore::new::<glib::BoxedAnyObject>();
+        let tree_sel = gtk::SingleSelection::new(Some(tree_store.clone()));
+        tree_sel.set_autoselect(false);
+        tree_sel.set_can_unselect(true);
+        let section_cell: Rc<RefCell<Option<std::rc::Weak<RemoteSection>>>> =
+            Rc::new(RefCell::new(None));
+        let tree_factory = gtk::SignalListItemFactory::new();
+        let cell = section_cell.clone();
+        tree_factory.connect_setup(move |_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>().unwrap();
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            row.add_css_class("tudi-remote-row");
+            let arrow = gtk::Button::new();
+            arrow.set_has_frame(false);
+            arrow.add_css_class("tudi-expander");
+            arrow.set_size_request(16, -1);
+            let chevron = gtk::Image::from_icon_name("pan-end-symbolic");
+            arrow.set_child(Some(&chevron));
+            let cell = cell.clone();
+            let btn = arrow.clone();
+            arrow.connect_clicked(move |_| {
+                let Some(r) = cell.borrow().as_ref().and_then(|w| w.upgrade()) else {
+                    return;
+                };
+                if let Some(id) = btn
+                    .widget_name()
+                    .strip_prefix("remote-")
+                    .and_then(|s| s.parse::<u64>().ok())
+                {
+                    r.toggle_item(id);
+                }
+            });
+            let icon = gtk::Image::from_icon_name("folder-symbolic");
+            icon.set_size_request(16, -1);
+            let label = gtk::Label::new(None);
+            label.set_xalign(0.0);
+            label.set_hexpand(true);
+            label.set_ellipsize(pango::EllipsizeMode::Middle);
+            let meta = gtk::Label::new(None);
+            meta.add_css_class("dim-label");
+            meta.add_css_class("caption");
+            let spinner = gtk::Spinner::new();
+            spinner.set_size_request(12, 12);
+            spinner.set_visible(false);
+            let error = gtk::Image::from_icon_name("dialog-warning-symbolic");
+            error.add_css_class("warning");
+            error.set_visible(false);
+            row.append(&arrow);
+            row.append(&icon);
+            row.append(&label);
+            row.append(&meta);
+            row.append(&spinner);
+            row.append(&error);
+            item.set_child(Some(&row));
+        });
+        tree_factory.connect_bind(|_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>().unwrap();
+            let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>() else {
+                return;
+            };
+            let it = obj.borrow::<Item>();
+            let Some(widget) = item.child().and_downcast::<gtk::Box>() else {
+                return;
+            };
+            let arrow = widget.first_child().and_downcast::<gtk::Button>().unwrap();
+            arrow.set_widget_name(&format!("remote-{}", it.id));
+            let chevron = arrow.child().and_downcast::<gtk::Image>().unwrap();
+            let icon = arrow.next_sibling().and_downcast::<gtk::Image>().unwrap();
+            let label = icon.next_sibling().and_downcast::<gtk::Label>().unwrap();
+            let meta = label.next_sibling().and_downcast::<gtk::Label>().unwrap();
+            let spinner = meta.next_sibling().and_downcast::<gtk::Spinner>().unwrap();
+            let error = spinner.next_sibling().and_downcast::<gtk::Image>().unwrap();
+            widget.set_margin_start(i32::from(it.depth) * 14 + 4);
+            chevron.set_icon_name(Some(if it.expanded {
+                "pan-down-symbolic"
+            } else {
+                "pan-end-symbolic"
+            }));
+            icon.set_icon_name(Some(match it.kind {
+                ItemKind::Group(_) => "network-server-symbolic",
+                ItemKind::Account => "folder-remote-symbolic",
+                ItemKind::Bucket => "drive-harddisk-symbolic",
+                ItemKind::Prefix => "folder-symbolic",
+            }));
+            label.set_text(&it.label);
+            meta.set_text(&it.meta);
+            spinner.set_visible(it.loading);
+            if it.loading {
+                spinner.start();
+            } else {
+                spinner.stop();
+            }
+            error.set_visible(it.error.is_some());
+            widget.set_tooltip_text(it.error.as_deref());
+        });
+        let tree_list = gtk::ListView::new(Some(tree_sel.clone()), Some(tree_factory.clone()));
+        tree_list.add_css_class("tudi-remote-tree");
+        let tree_scroll = gtk::ScrolledWindow::builder()
+            .overlay_scrolling(false)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .child(&tree_list)
+            .build();
+
+        let heading = gtk::Label::new(Some(&tr("Remote buckets")));
+        heading.set_xalign(0.0);
+        heading.add_css_class("dim-label");
+        heading.add_css_class("caption");
+        heading.set_margin_start(8);
+        heading.set_margin_top(4);
+        heading.set_margin_bottom(2);
+        heading.set_tooltip_text(Some(&tr("Double-click a row to expand or collapse")));
+        let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        sidebar.add_css_class("tudi-remote-sidebar");
+        sidebar.append(&heading);
+        sidebar.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        sidebar.append(&tree_scroll);
+
+        // ---- pane
+        let back = gtk::Button::from_icon_name("go-previous-symbolic");
+        back.set_tooltip_text(Some(&tr("Back")));
+        back.set_sensitive(false);
+        let reload = gtk::Button::from_icon_name("view-refresh-symbolic");
+        reload.set_tooltip_text(Some(&tr("Reload")));
+        let title = gtk::Label::new(None);
+        title.set_xalign(0.0);
+        title.set_hexpand(true);
+        title.set_ellipsize(pango::EllipsizeMode::Middle);
+        let pane_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        pane_header.set_margin_start(6);
+        pane_header.set_margin_end(6);
+        pane_header.set_margin_top(4);
+        pane_header.set_margin_bottom(4);
+        pane_header.append(&back);
+        pane_header.append(&title);
+        pane_header.append(&reload);
 
         let store = gio::ListStore::new::<glib::BoxedAnyObject>();
         let selection = gtk::SingleSelection::new(Some(store.clone()));
@@ -791,12 +1155,10 @@ impl Remote {
                 .unwrap();
             let name = icon.next_sibling().and_downcast::<gtk::Label>().unwrap();
             let meta = name.next_sibling().and_downcast::<gtk::Label>().unwrap();
-            icon.set_visible(row.kind != RowKind::More);
-            let kind = match row.kind {
-                RowKind::File => {
-                    crate::icons::Kind::File(crate::icons::category(row.label.as_bytes()))
-                }
-                _ => crate::icons::Kind::Folder,
+            let kind = if row.folder {
+                crate::icons::Kind::Folder
+            } else {
+                crate::icons::Kind::File(crate::icons::category(row.label.as_bytes()))
             };
             icon.set(kind, false);
             name.set_text(&row.label);
@@ -805,27 +1167,16 @@ impl Remote {
         let list = gtk::ListView::new(Some(selection.clone()), Some(factory.clone()));
         list.add_css_class("tudi-remote-list");
         list.set_single_click_activate(false);
-
-        let back = gtk::Button::from_icon_name("go-previous-symbolic");
-        back.set_tooltip_text(Some(&tr("Back")));
-        back.set_sensitive(false);
-        let reload = gtk::Button::from_icon_name("view-refresh-symbolic");
-        reload.set_tooltip_text(Some(&tr("Reload")));
-        let title = gtk::Label::new(Some(&tr("Remote buckets")));
-        title.set_ellipsize(pango::EllipsizeMode::Middle);
-
-        let header = adw::HeaderBar::new();
-        header.pack_start(&back);
-        header.set_title_widget(Some(&title));
-        header.pack_end(&reload);
+        let list_scroll = gtk::ScrolledWindow::new();
+        list_scroll.set_vexpand(true);
+        list_scroll.set_child(Some(&list));
 
         let spinner = gtk::Spinner::new();
         spinner.set_visible(false);
-        let status = gtk::Label::new(None);
+        let status = gtk::Label::new(Some(&tr("Select a bucket in the sidebar.")));
         status.set_xalign(0.0);
         status.set_hexpand(true);
         status.set_ellipsize(pango::EllipsizeMode::End);
-        status.set_selectable(true);
         status.add_css_class("dim-label");
         status.add_css_class("caption");
         let more = gtk::Button::with_label(&tr("Load more"));
@@ -840,31 +1191,20 @@ impl Remote {
         bottom.append(&status);
         bottom.append(&more);
 
-        let scroller = gtk::ScrolledWindow::new();
-        scroller.set_vexpand(true);
-        scroller.set_child(Some(&list));
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        content.append(&scroller);
-        content.append(&bottom);
-
-        let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&header);
-        toolbar.set_content(Some(&content));
-        let toasts = adw::ToastOverlay::new();
-        toasts.set_child(Some(&toolbar));
-
-        let window = adw::Window::builder()
-            .title(tr("Remote buckets"))
-            .default_width(760)
-            .default_height(620)
-            .build();
-        window.set_transient_for(Some(parent));
-        window.set_destroy_with_parent(true);
-        window.set_content(Some(&toasts));
+        let pane = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        pane.append(&pane_header);
+        pane.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        pane.append(&list_scroll);
+        pane.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        pane.append(&bottom);
 
         let (tx, rx) = async_channel::unbounded::<Msg>();
-        let r = Rc::new(Remote {
-            window,
+        let r = Rc::new(RemoteSection {
+            sidebar,
+            pane,
+            tree_list,
+            tree_store,
+            tree_sel,
             list,
             store,
             back,
@@ -873,20 +1213,23 @@ impl Remote {
             status,
             spinner,
             more,
-            toasts,
             tx,
             state: RefCell::new(State {
-                serial: 1,
                 accounts,
-                buckets: Vec::new(),
-                results: Vec::new(),
-                level: Level::Root,
-                stack: Vec::new(),
-                token: None,
+                items: Vec::new(),
+                next_id: 1,
+                selected: None,
                 regions: HashMap::new(),
-                loading: false,
+                pane: None,
             }),
+            on_show: RefCell::new(None),
+            suppress: Cell::new(false),
         });
+        *section_cell.borrow_mut() = Some(Rc::downgrade(&r));
+        r.build_initial_tree();
+        if let Some(e) = config_error {
+            r.set_status(&e);
+        }
 
         // Messages from helper threads.
         let weak = Rc::downgrade(&r);
@@ -898,256 +1241,483 @@ impl Remote {
                 }
             }
         });
-
+        let weak = Rc::downgrade(&r);
+        r.tree_sel.connect_selection_changed(move |_, _, _| {
+            if let Some(r) = weak.upgrade() {
+                r.tree_selected();
+            }
+        });
+        let weak = Rc::downgrade(&r);
+        r.tree_list.connect_activate(move |_, pos| {
+            if let Some(r) = weak.upgrade() {
+                r.tree_activated(pos);
+            }
+        });
         let weak = Rc::downgrade(&r);
         r.list.connect_activate(move |_, pos| {
             if let Some(r) = weak.upgrade() {
-                r.activate(pos);
+                r.pane_activated(pos);
             }
         });
         let weak = Rc::downgrade(&r);
         r.back.connect_clicked(move |_| {
             if let Some(r) = weak.upgrade() {
-                r.go_back();
+                r.pane_back();
             }
         });
         let weak = Rc::downgrade(&r);
         r.reload.connect_clicked(move |_| {
             if let Some(r) = weak.upgrade() {
-                r.fetch(false);
+                r.pane_reload();
             }
         });
         let weak = Rc::downgrade(&r);
         r.more.connect_clicked(move |_| {
             if let Some(r) = weak.upgrade() {
-                r.load_more();
+                r.pane_more();
             }
         });
-        // Closing the window (or its parent) destroys it; let the next open
-        // create a fresh one.
-        r.window.connect_destroy(|_| {
-            glib::idle_add_local_once(|| OPEN.with(|slot| *slot.borrow_mut() = None));
-        });
-
-        r.fetch(false);
-        if let Some(e) = config_error {
-            r.set_status(&e);
-        }
         r
     }
 
-    // ------------------------------------------------------------ state
+    pub fn sidebar_widget(&self) -> &gtk::Widget {
+        self.sidebar.upcast_ref()
+    }
+
+    pub fn pane_widget(&self) -> &gtk::Widget {
+        self.pane.upcast_ref()
+    }
+
+    /// Called when the tree selects a bucket or prefix, so the window can
+    /// show this pane.
+    pub fn set_on_select(&self, f: impl Fn() + 'static) {
+        *self.on_show.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn show_hint(&self) {
+        self.set_status(&tr("Select a bucket in the sidebar."));
+    }
+
+    // ------------------------------------------------------------- tree
+
+    fn build_initial_tree(&self) {
+        let mut st = self.state.borrow_mut();
+        let accounts = st.accounts.clone();
+        for kind in KIND_ORDER {
+            let n = accounts.iter().filter(|a| a.kind == kind).count();
+            if n == 0 {
+                continue;
+            }
+            let id = st.next_id;
+            st.next_id += 1;
+            st.items.push(Item {
+                id,
+                depth: 0,
+                kind: ItemKind::Group(kind),
+                label: kind.label(),
+                meta: fill(&tr("{} accounts"), &[&n]),
+                expanded: false,
+                loading: false,
+                loaded: false,
+                error: None,
+                req: 0,
+                account: 0,
+                bucket: None,
+                prefix: String::new(),
+            });
+        }
+        drop(st);
+        self.rebuild_tree();
+    }
+
+    fn rebuild_tree(&self) {
+        let items = self.state.borrow().items.clone();
+        let selected = self.state.borrow().selected;
+        self.suppress.set(true);
+        self.tree_store.remove_all();
+        for it in &items {
+            self.tree_store
+                .append(&glib::BoxedAnyObject::new(it.clone()));
+        }
+        if let Some(id) = selected
+            && let Some(pos) = items.iter().position(|i| i.id == id)
+        {
+            self.tree_sel.set_selected(pos as u32);
+        }
+        self.suppress.set(false);
+    }
+
+    fn tree_selected(&self) {
+        if self.suppress.get() {
+            return;
+        }
+        let pos = self.tree_sel.selected();
+        if pos == u32::MAX {
+            return;
+        }
+        let Some(obj) = self.tree_store.item(pos) else {
+            return;
+        };
+        let Some(obj) = obj.downcast::<glib::BoxedAnyObject>().ok() else {
+            return;
+        };
+        let it = obj.borrow::<Item>().clone();
+        self.state.borrow_mut().selected = Some(it.id);
+        if let Some(f) = self.on_show.borrow().as_ref() {
+            f();
+        }
+        match it.kind {
+            ItemKind::Bucket | ItemKind::Prefix => {
+                if let Some(bucket) = it.bucket {
+                    self.pane_select(bucket, it.prefix);
+                }
+            }
+            _ => self.show_hint(),
+        }
+    }
+
+    fn tree_activated(&self, pos: u32) {
+        let Some(obj) = self.tree_store.item(pos) else {
+            return;
+        };
+        let Some(obj) = obj.downcast::<glib::BoxedAnyObject>().ok() else {
+            return;
+        };
+        let id = obj.borrow::<Item>().id;
+        self.toggle_item(id);
+    }
+
+    fn item_index(&self, id: u64) -> Option<usize> {
+        self.state.borrow().items.iter().position(|i| i.id == id)
+    }
+
+    fn toggle_item(&self, id: u64) {
+        let idx = match self.item_index(id) {
+            Some(i) => i,
+            None => return,
+        };
+        let (expanded, depth) = {
+            let st = self.state.borrow();
+            (st.items[idx].expanded, st.items[idx].depth)
+        };
+        if expanded {
+            let mut st = self.state.borrow_mut();
+            let end = descendant_end(&st.items, idx, depth);
+            st.items.drain(idx + 1..end);
+            st.items[idx].expanded = false;
+            st.items[idx].loaded = false;
+            st.items[idx].loading = false;
+            st.items[idx].error = None;
+            drop(st);
+            self.rebuild_tree();
+            return;
+        }
+
+        let loaded = {
+            let st = self.state.borrow();
+            st.items[idx].loaded
+        };
+        if loaded {
+            let mut st = self.state.borrow_mut();
+            st.items[idx].expanded = true;
+            st.items[idx].error = None;
+            drop(st);
+            self.rebuild_tree();
+            return;
+        }
+        let (kind, account, bucket, prefix, req) = {
+            let mut st = self.state.borrow_mut();
+            let it = &mut st.items[idx];
+            it.expanded = true;
+            it.error = None;
+            it.loading = true;
+            it.req += 1;
+            (
+                it.kind,
+                it.account,
+                it.bucket.clone(),
+                it.prefix.clone(),
+                it.req,
+            )
+        };
+        self.rebuild_tree();
+        match kind {
+            ItemKind::Group(kind) => {
+                let accounts = self.state.borrow().accounts.clone();
+                let mut st = self.state.borrow_mut();
+                let mut insert = idx + 1;
+                for (i, a) in accounts.iter().enumerate() {
+                    if a.kind != kind {
+                        continue;
+                    }
+                    let id = st.next_id;
+                    st.next_id += 1;
+                    st.items.insert(
+                        insert,
+                        Item {
+                            id,
+                            depth: depth + 1,
+                            kind: ItemKind::Account,
+                            label: a.name.clone(),
+                            meta: if a.profile.is_empty() {
+                                a.remote.clone()
+                            } else {
+                                a.profile.clone()
+                            },
+                            expanded: false,
+                            loading: false,
+                            loaded: false,
+                            error: None,
+                            req: 0,
+                            account: i,
+                            bucket: None,
+                            prefix: String::new(),
+                        },
+                    );
+                    insert += 1;
+                }
+                if let Some(it) = st.items.get_mut(idx) {
+                    it.loading = false;
+                    it.loaded = true;
+                }
+                drop(st);
+                self.rebuild_tree();
+            }
+            ItemKind::Account => {
+                let acct = self.state.borrow().accounts[account].clone();
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    let result = list_account(&acct);
+                    let _ = tx.send_blocking(Msg::TreeBuckets { id, req, result });
+                });
+            }
+            ItemKind::Bucket | ItemKind::Prefix => {
+                let Some(bucket) = bucket else { return };
+                let hint = self.region_hint(&bucket);
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    let result = list_page(&bucket, hint, &prefix, None);
+                    let _ = tx.send_blocking(Msg::TreePrefixes { id, req, result });
+                });
+            }
+        }
+    }
+
+    fn insert_children(
+        &self,
+        parent: u64,
+        depth: u16,
+        children: Vec<(ItemKind, String, String, Option<BucketRef>, String)>,
+        req: u64,
+    ) {
+        let Some(parent_idx) = self.item_index(parent) else {
+            return;
+        };
+        let mut st = self.state.borrow_mut();
+        if st.items[parent_idx].req != req || !st.items[parent_idx].expanded {
+            return;
+        }
+        let end = descendant_end(&st.items, parent_idx, depth);
+        st.items.drain(parent_idx + 1..end);
+        let mut at = parent_idx + 1;
+        for (kind, label, meta, bucket, prefix) in children {
+            let id = st.next_id;
+            st.next_id += 1;
+            st.items.insert(
+                at,
+                Item {
+                    id,
+                    depth: depth + 1,
+                    kind,
+                    label,
+                    meta,
+                    expanded: false,
+                    loading: false,
+                    loaded: false,
+                    error: None,
+                    req: 0,
+                    account: 0,
+                    bucket,
+                    prefix,
+                },
+            );
+            at += 1;
+        }
+        if let Some(it) = st.items.get_mut(parent_idx) {
+            it.loading = false;
+            it.loaded = true;
+        }
+        drop(st);
+        self.rebuild_tree();
+    }
+
+    fn region_hint(&self, bucket: &BucketRef) -> Option<String> {
+        self.state
+            .borrow()
+            .regions
+            .get(&(bucket.kind.id().to_string(), bucket.name.clone()))
+            .cloned()
+    }
 
     fn handle(self: &Rc<Self>, msg: Msg) {
         match msg {
-            Msg::Buckets {
-                serial,
-                idx,
-                result,
-            } => self.buckets_arrived(serial, idx, result),
-            Msg::Page {
+            Msg::TreeBuckets { id, req, result } => match result {
+                Ok(buckets) => {
+                    let children = buckets
+                        .iter()
+                        .map(|b| {
+                            (
+                                ItemKind::Bucket,
+                                b.name.clone(),
+                                [b.region.as_str(), b.storage.as_str()]
+                                    .iter()
+                                    .filter(|s| !s.is_empty())
+                                    .copied()
+                                    .collect::<Vec<_>>()
+                                    .join(" · "),
+                                Some(b.clone()),
+                                String::new(),
+                            )
+                        })
+                        .collect();
+                    let depth = self.item_depth(id).unwrap_or(0);
+                    self.insert_children(id, depth, children, req);
+                }
+                Err(e) => self.item_failed(id, req, e),
+            },
+            Msg::TreePrefixes { id, req, result } => match result {
+                Ok(page) => {
+                    self.note_region(id, &page);
+                    let prefix = self.item_prefix(id).unwrap_or_default();
+                    let children = page
+                        .prefixes
+                        .iter()
+                        .map(|p| {
+                            (
+                                ItemKind::Prefix,
+                                p.strip_prefix(prefix.as_str())
+                                    .unwrap_or(p)
+                                    .trim_end_matches('/')
+                                    .to_string(),
+                                String::new(),
+                                self.item_bucket(id),
+                                p.clone(),
+                            )
+                        })
+                        .collect();
+                    let depth = self.item_depth(id).unwrap_or(0);
+                    self.insert_children(id, depth, children, req);
+                }
+                Err(e) => self.item_failed(id, req, e),
+            },
+            Msg::PanePage {
                 serial,
                 append,
                 result,
-            } => self.page_arrived(serial, append, result),
+            } => self.pane_page(serial, append, result),
             Msg::Downloaded { label, result } => self.download_finished(&label, result),
         }
     }
 
-    fn set_status(&self, text: &str) {
-        self.status.set_text(text);
-        self.status.set_tooltip_text(Some(text));
-    }
-
-    fn set_rows(&self, rows: Vec<Row>) {
-        self.store.remove_all();
-        self.append_rows(rows);
-    }
-
-    fn append_rows(&self, rows: Vec<Row>) {
-        for row in rows {
-            self.store.append(&glib::BoxedAnyObject::new(row));
-        }
-    }
-
-    fn row_at(&self, pos: u32) -> Option<Row> {
-        let obj = self
-            .store
-            .item(pos)?
-            .downcast::<glib::BoxedAnyObject>()
-            .ok()?;
-        Some(obj.borrow::<Row>().clone())
-    }
-
-    fn spinner(&self, on: bool) {
-        self.spinner.set_visible(on);
-        if on {
-            self.spinner.start();
-        } else {
-            self.spinner.stop();
-        }
-    }
-
-    fn level(&self) -> Level {
-        self.state.borrow().level.clone()
-    }
-
-    /// Fetch the current level from its first page (or the bucket list at
-    /// the root).
-    fn fetch(self: &Rc<Self>, append: bool) {
-        let level = self.level();
-        let serial = {
-            let mut st = self.state.borrow_mut();
-            if !append {
-                st.serial += 1;
-                st.token = None;
-            }
-            st.serial
-        };
-        match level {
-            Level::Root => self.load_root(serial),
-            Level::Bucket(b) => self.load_page(serial, b, String::new(), append),
-            Level::Prefix(b, prefix) => self.load_page(serial, b, prefix, append),
-        }
-    }
-
-    fn load_root(self: &Rc<Self>, serial: u64) {
-        let accounts = self.state.borrow().accounts.clone();
-        self.set_rows(Vec::new());
-        self.more.set_visible(false);
-        self.set_nav();
-        if accounts.is_empty() {
-            self.spinner(false);
-            self.set_status(&tr(
-                "No remote accounts configured (see ~/.config/tudi/remote.toml)",
-            ));
-            return;
-        }
+    fn item_failed(&self, id: u64, req: u64, error: String) {
+        let mut st = self.state.borrow_mut();
+        if let Some(idx) = st.items.iter().position(|i| i.id == id)
+            && st.items[idx].req == req
         {
-            let mut st = self.state.borrow_mut();
-            st.results = vec![None; accounts.len()];
-            st.loading = true;
+            st.items[idx].loading = false;
+            st.items[idx].loaded = false;
+            st.items[idx].error = Some(error);
         }
-        self.spinner(true);
-        self.set_status(&tr("Loading buckets…"));
-        for (idx, acct) in accounts.into_iter().enumerate() {
-            let tx = self.tx.clone();
-            std::thread::spawn(move || {
-                let result = list_account(&acct);
-                let _ = tx.send_blocking(Msg::Buckets {
-                    serial,
-                    idx,
-                    result,
-                });
-            });
-        }
+        drop(st);
+        self.rebuild_tree();
     }
 
-    fn buckets_arrived(
-        self: &Rc<Self>,
-        serial: u64,
-        idx: usize,
-        result: Result<Vec<BucketRef>, String>,
-    ) {
-        let done = {
-            let mut st = self.state.borrow_mut();
-            if st.serial != serial {
-                return;
-            }
-            if idx >= st.results.len() || st.results[idx].is_some() {
-                return;
-            }
-            st.results[idx] = Some(result);
-            if !st.results.iter().all(Option::is_some) {
-                return;
-            }
-            let mut buckets = Vec::new();
-            let mut errors = Vec::new();
-            for r in st.results.iter().flatten() {
-                match r {
-                    Ok(bs) => buckets.extend(bs.iter().cloned()),
-                    Err(e) => errors.push(e.clone()),
-                }
-            }
-            st.buckets = buckets.clone();
-            st.loading = false;
-            (buckets, errors)
-        };
-        let (buckets, errors) = done;
-        self.spinner(false);
-        let rows: Vec<Row> = buckets
+    fn item_bucket(&self, id: u64) -> Option<BucketRef> {
+        let st = self.state.borrow();
+        st.items
             .iter()
-            .map(|b| Row {
-                kind: RowKind::Bucket,
-                label: b.name.clone(),
-                meta: [b.account.as_str(), b.region.as_str(), b.storage.as_str()]
-                    .iter()
-                    .filter(|s| !s.is_empty())
-                    .copied()
-                    .collect::<Vec<_>>()
-                    .join(" · "),
-                bucket: Some(b.clone()),
-                prefix: None,
-                key: None,
-                size: 0,
-            })
-            .collect();
-        if rows.is_empty() {
-            self.set_status(&tr("No buckets found"));
-        } else {
-            self.set_status(&fill(&tr("{} buckets"), &[&rows.len()]));
-        }
-        self.append_rows(rows);
-        if !errors.is_empty() {
-            self.toast(&fill(
-                &tr("{} account(s) could not be listed: {}"),
-                &[&errors.len(), &errors.join(" | ")],
-            ));
+            .find(|i| i.id == id)
+            .and_then(|i| i.bucket.clone())
+    }
+
+    fn item_prefix(&self, id: u64) -> Option<String> {
+        let st = self.state.borrow();
+        st.items
+            .iter()
+            .find(|i| i.id == id)
+            .map(|i| i.prefix.clone())
+    }
+
+    fn item_depth(&self, id: u64) -> Option<u16> {
+        let st = self.state.borrow();
+        st.items.iter().find(|i| i.id == id).map(|i| i.depth)
+    }
+
+    fn note_region(&self, id: u64, page: &Page) {
+        let Some(bucket) = self.item_bucket(id) else {
+            return;
+        };
+        if let Some(r) = &page.region {
+            self.state.borrow_mut().regions.insert(
+                (bucket.kind.id().to_string(), bucket.name.clone()),
+                r.clone(),
+            );
         }
     }
 
-    fn load_page(self: &Rc<Self>, serial: u64, bucket: BucketRef, prefix: String, append: bool) {
-        let token = if append {
-            let st = self.state.borrow();
-            if st.serial != serial {
-                return;
+    // ------------------------------------------------------------- pane
+
+    fn pane_select(&self, bucket: BucketRef, prefix: String) {
+        let mut st = self.state.borrow_mut();
+        st.pane = Some(PaneState {
+            bucket,
+            prefix,
+            stack: Vec::new(),
+            serial: 0,
+            token: None,
+            loading: false,
+        });
+        drop(st);
+        self.pane_load(false);
+    }
+
+    fn pane_load(&self, append: bool) {
+        let (bucket, prefix, serial, token) = {
+            let mut st = self.state.borrow_mut();
+            let Some(p) = st.pane.as_mut() else { return };
+            if !append {
+                p.serial += 1;
+                p.token = None;
             }
-            st.token.clone()
-        } else {
-            None
+            p.loading = true;
+            (
+                p.bucket.clone(),
+                p.prefix.clone(),
+                p.serial,
+                p.token.clone(),
+            )
         };
-        if append {
-            // Prevent a second click while the next page is in flight.
+        if !append {
+            self.store.remove_all();
             self.more.set_visible(false);
         } else {
-            self.set_rows(Vec::new());
             self.more.set_visible(false);
         }
-        self.set_nav();
+        self.set_title(&bucket, &prefix);
+        self.back.set_sensitive(
+            self.state
+                .borrow()
+                .pane
+                .as_ref()
+                .is_some_and(|p| !p.stack.is_empty()),
+        );
         self.spinner(true);
         self.set_status(&tr("Loading…"));
-        {
-            let mut st = self.state.borrow_mut();
-            st.loading = true;
-            if !append {
-                st.token = None;
-            }
-            st.level = if prefix.is_empty() {
-                Level::Bucket(bucket.clone())
-            } else {
-                Level::Prefix(bucket.clone(), prefix.clone())
-            };
-        }
-        let hint = self
-            .state
-            .borrow()
-            .regions
-            .get(&(bucket.provider.clone(), bucket.name.clone()))
-            .cloned();
+        let hint = self.region_hint(&bucket);
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let result = list_page(&bucket, hint, &prefix, token);
-            let _ = tx.send_blocking(Msg::Page {
+            let _ = tx.send_blocking(Msg::PanePage {
                 serial,
                 append,
                 result,
@@ -1155,48 +1725,40 @@ impl Remote {
         });
     }
 
-    fn page_arrived(self: &Rc<Self>, serial: u64, append: bool, result: Result<Page, String>) {
+    fn pane_page(&self, serial: u64, append: bool, result: Result<Page, String>) {
         let level = {
             let mut st = self.state.borrow_mut();
-            if st.serial != serial {
+            let Some(p) = st.pane.as_mut() else { return };
+            if p.serial != serial {
                 return;
             }
-            st.loading = false;
-            st.level.clone()
+            p.loading = false;
+            (p.bucket.clone(), p.prefix.clone())
         };
         self.spinner(false);
         let page = match result {
             Ok(p) => p,
             Err(e) => {
                 self.set_status(&e);
-                self.toast(&fill(&tr("Could not list: {}"), &[&e]));
                 return;
             }
         };
-        let Some(bucket) = bucket_of(&level) else {
-            return;
-        };
-        if let Some(region) = &page.region {
+        if let Some(r) = &page.region {
             self.state.borrow_mut().regions.insert(
-                (bucket.provider.clone(), bucket.name.clone()),
-                region.clone(),
+                (level.0.kind.id().to_string(), level.0.name.clone()),
+                r.clone(),
             );
         }
-        let prefix = match &level {
-            Level::Prefix(_, p) => p.as_str(),
-            _ => "",
-        };
-        let rows = page_rows(&page, bucket, prefix);
-        if !append {
-            self.set_rows(rows);
-        } else {
+        let rows = self.page_rows(&page, &level.0, &level.1);
+        if append {
             self.append_rows(rows);
+        } else {
+            self.set_rows(rows);
         }
         let total = self.store.n_items() as usize;
         let next = page.next.is_some();
-        {
-            let mut st = self.state.borrow_mut();
-            st.token = page.next;
+        if let Some(p) = self.state.borrow_mut().pane.as_mut() {
+            p.token = page.next;
         }
         self.more.set_visible(next);
         if total == 0 {
@@ -1208,76 +1770,99 @@ impl Remote {
         }
     }
 
-    fn load_more(self: &Rc<Self>) {
-        let level = self.level();
-        let serial = self.state.borrow().serial;
-        match level {
-            Level::Root => {}
-            Level::Bucket(b) => self.load_page(serial, b, String::new(), true),
-            Level::Prefix(b, prefix) => self.load_page(serial, b, prefix, true),
+    fn page_rows(&self, page: &Page, bucket: &BucketRef, prefix: &str) -> Vec<Row> {
+        let now = glib::DateTime::now_local().ok();
+        let mut rows = Vec::with_capacity(page.prefixes.len() + page.objects.len());
+        for p in &page.prefixes {
+            rows.push(Row {
+                folder: true,
+                label: p
+                    .strip_prefix(prefix)
+                    .unwrap_or(p)
+                    .trim_end_matches('/')
+                    .to_string(),
+                meta: String::new(),
+                bucket: bucket.clone(),
+                prefix: p.clone(),
+                key: String::new(),
+                size: 0,
+            });
         }
-    }
-
-    fn set_nav(&self) {
-        let level = self.level();
-        let stack_empty = self.state.borrow().stack.is_empty();
-        self.back.set_sensitive(!stack_empty);
-        let title = match level {
-            Level::Root => tr("Remote buckets"),
-            Level::Bucket(b) => format!("{} — {}", b.name, b.account),
-            Level::Prefix(b, p) => {
-                let p = p.trim_end_matches('/');
-                format!("{} / {}", b.name, p)
+        for o in &page.objects {
+            let mut parts = vec![crate::format::size(o.size)];
+            if let (Some(iso), Some(now)) = (&o.modified, now.as_ref())
+                && let Ok(t) = glib::DateTime::from_iso8601(iso, None)
+            {
+                parts.push(crate::format::date(t.to_unix(), now));
             }
-        };
-        self.title.set_text(&title);
-        self.title.set_tooltip_text(Some(&title));
-    }
-
-    fn navigate(self: &Rc<Self>, level: Level) {
-        {
-            let mut st = self.state.borrow_mut();
-            let current = st.level.clone();
-            st.stack.push(current);
-            st.level = level;
-            st.token = None;
+            if !o.storage.is_empty() && !matches!(o.storage.as_str(), "Standard" | "STANDARD") {
+                parts.push(o.storage.clone());
+            }
+            rows.push(Row {
+                folder: false,
+                label: o.key.strip_prefix(prefix).unwrap_or(&o.key).to_string(),
+                meta: parts.join(" · "),
+                bucket: bucket.clone(),
+                prefix: String::new(),
+                key: o.key.clone(),
+                size: o.size,
+            });
         }
-        self.fetch(false);
+        rows
     }
 
-    fn go_back(self: &Rc<Self>) {
-        let Some(level) = self.state.borrow_mut().stack.pop() else {
+    fn pane_activated(self: &Rc<Self>, pos: u32) {
+        let Some(row) = self.row_at(pos) else { return };
+        if row.folder {
+            let current = {
+                let st = self.state.borrow();
+                st.pane
+                    .as_ref()
+                    .map(|p| (p.bucket.clone(), p.prefix.clone()))
+            };
+            if let Some((bucket, prefix)) = current {
+                if let Some(p) = self.state.borrow_mut().pane.as_mut() {
+                    p.stack.push((bucket, prefix));
+                }
+                if let Some(p) = self.state.borrow_mut().pane.as_mut() {
+                    p.prefix = row.prefix;
+                    p.token = None;
+                }
+                self.pane_load(false);
+            }
+        } else {
+            self.file_activated(row);
+        }
+    }
+
+    fn pane_back(self: &Rc<Self>) {
+        let Some(prev) = self
+            .state
+            .borrow_mut()
+            .pane
+            .as_mut()
+            .and_then(|p| p.stack.pop())
+        else {
             return;
         };
-        self.state.borrow_mut().level = level;
-        self.fetch(false);
+        if let Some(p) = self.state.borrow_mut().pane.as_mut() {
+            p.bucket = prev.0;
+            p.prefix = prev.1;
+            p.token = None;
+        }
+        self.pane_load(false);
     }
 
-    fn activate(self: &Rc<Self>, pos: u32) {
-        let Some(row) = self.row_at(pos) else {
-            return;
-        };
-        match row.kind {
-            RowKind::Bucket => {
-                if let Some(b) = row.bucket {
-                    self.navigate(Level::Bucket(b));
-                }
-            }
-            RowKind::Folder => {
-                if let (Some(b), Some(prefix)) = (row.bucket, row.prefix) {
-                    self.navigate(Level::Prefix(b, prefix));
-                }
-            }
-            RowKind::File => self.file_activated(row),
-            RowKind::More => self.load_more(),
-        }
+    fn pane_reload(self: &Rc<Self>) {
+        self.pane_load(false);
+    }
+
+    fn pane_more(self: &Rc<Self>) {
+        self.pane_load(true);
     }
 
     fn file_activated(self: &Rc<Self>, row: Row) {
-        let (Some(bucket), Some(key)) = (row.bucket, row.key) else {
-            return;
-        };
-        let dest = cache_path(&bucket.name, &key);
+        let dest = cache_path(&cache_bucket(&row.bucket), &row.key);
         if dest.exists() {
             self.open_path(&dest);
             return;
@@ -1285,8 +1870,9 @@ impl Remote {
         let label = row.label.clone();
         let size = crate::format::size(row.size);
         if row.size > CONFIRM_BYTES {
+            let parent = self.pane.root().and_downcast::<gtk::Window>();
             let dialog = adw::MessageDialog::new(
-                Some(&self.window),
+                parent.as_ref(),
                 Some(&tr("Download this file?")),
                 Some(&fill(
                     &tr("{} is {}. Download it to the cache?"),
@@ -1298,6 +1884,8 @@ impl Remote {
             dialog.set_response_appearance("download", adw::ResponseAppearance::Suggested);
             dialog.set_default_response(Some("cancel"));
             let weak = Rc::downgrade(self);
+            let bucket = row.bucket.clone();
+            let key = row.key.clone();
             dialog.connect_response(None, move |dialog, response| {
                 dialog.close();
                 if response == "download"
@@ -1308,12 +1896,12 @@ impl Remote {
             });
             dialog.present();
         } else {
-            self.start_download(bucket, key, label);
+            self.start_download(row.bucket, row.key, label);
         }
     }
 
     fn start_download(self: &Rc<Self>, bucket: BucketRef, key: String, label: String) {
-        let dest = cache_path(&bucket.name, &key);
+        let dest = cache_path(&cache_bucket(&bucket), &key);
         self.spinner(true);
         self.set_status(&fill(&tr("Downloading {}…"), &[&label]));
         let tx = self.tx.clone();
@@ -1330,75 +1918,76 @@ impl Remote {
                 self.set_status(&fill(&tr("Downloaded {}"), &[&label]));
                 self.open_path(&path);
             }
-            Err(e) => {
-                self.set_status(&fill(&tr("Could not download {}: {}"), &[&label, &e]));
-                self.toast(&fill(&tr("Could not download {}: {}"), &[&label, &e]));
-            }
+            Err(e) => self.set_status(&fill(&tr("Could not download {}: {}"), &[&label, &e])),
         }
     }
 
     fn open_path(&self, path: &Path) {
         let uri = gio::File::for_path(path).uri();
         if let Err(e) = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>) {
-            self.toast(&fill(&tr("Could not open {}: {}"), &[&path.display(), &e]));
+            self.set_status(&fill(&tr("Could not open {}: {}"), &[&path.display(), &e]));
         }
     }
 
-    fn toast(&self, text: &str) {
-        self.toasts.add_toast(adw::Toast::new(text));
+    // ------------------------------------------------------------ widgets
+
+    fn set_title(&self, bucket: &BucketRef, prefix: &str) {
+        let title = if prefix.is_empty() {
+            format!("{} — {}", bucket.name, bucket.account)
+        } else {
+            format!(
+                "{} / {} — {}",
+                bucket.name,
+                prefix.trim_end_matches('/'),
+                bucket.account
+            )
+        };
+        self.title.set_text(&title);
+        self.title.set_tooltip_text(Some(&title));
+    }
+
+    fn set_status(&self, text: &str) {
+        self.status.set_text(text);
+        self.status.set_tooltip_text(Some(text));
+    }
+
+    fn spinner(&self, on: bool) {
+        self.spinner.set_visible(on);
+        if on {
+            self.spinner.start();
+        } else {
+            self.spinner.stop();
+        }
+    }
+
+    fn set_rows(&self, rows: Vec<Row>) {
+        self.store.remove_all();
+        self.append_rows(rows);
+    }
+
+    fn append_rows(&self, rows: Vec<Row>) {
+        for row in rows {
+            self.store.append(&glib::BoxedAnyObject::new(row));
+        }
+    }
+
+    fn row_at(&self, pos: u32) -> Option<Row> {
+        let obj = self.store.item(pos)?;
+        let obj = obj.downcast::<glib::BoxedAnyObject>().ok()?;
+        Some(obj.borrow::<Row>().clone())
     }
 }
 
-fn bucket_of(level: &Level) -> Option<&BucketRef> {
-    match level {
-        Level::Bucket(b) | Level::Prefix(b, _) => Some(b),
-        Level::Root => None,
-    }
-}
-
-fn page_rows(page: &Page, bucket: &BucketRef, prefix: &str) -> Vec<Row> {
-    let now = glib::DateTime::now_local().ok();
-    let mut rows = Vec::with_capacity(page.prefixes.len() + page.objects.len());
-    for p in &page.prefixes {
-        let label = p
-            .strip_prefix(prefix)
-            .unwrap_or(p)
-            .trim_end_matches('/')
-            .to_string();
-        rows.push(Row {
-            kind: RowKind::Folder,
-            label,
-            meta: String::new(),
-            bucket: Some(bucket.clone()),
-            prefix: Some(p.clone()),
-            key: None,
-            size: 0,
-        });
-    }
-    for o in &page.objects {
-        let label = o.key.strip_prefix(prefix).unwrap_or(&o.key).to_string();
-        let mut parts = vec![crate::format::size(o.size)];
-        if let (Some(iso), Some(now)) = (&o.modified, now.as_ref())
-            && let Ok(t) = glib::DateTime::from_iso8601(iso, None)
-        {
-            parts.push(crate::format::date(t.to_unix(), now));
-        }
-        // The storage class matters when it is not the default (IA, Archive…).
-        if !o.storage.is_empty() && !matches!(o.storage.as_str(), "Standard" | "STANDARD") {
-            parts.push(o.storage.clone());
-        }
-        let meta = parts.join(" · ");
-        rows.push(Row {
-            kind: RowKind::File,
-            label,
-            meta,
-            bucket: Some(bucket.clone()),
-            prefix: None,
-            key: Some(o.key.clone()),
-            size: o.size,
-        });
-    }
-    rows
+/// First index after `idx` whose depth is `<= depth` (the node's
+/// descendants are the rows in between).
+fn descendant_end(items: &[Item], idx: usize, depth: u16) -> usize {
+    items
+        .iter()
+        .enumerate()
+        .skip(idx + 1)
+        .find(|(_, i)| i.depth <= depth)
+        .map(|(i, _)| i)
+        .unwrap_or(items.len())
 }
 
 #[cfg(test)]
@@ -1450,6 +2039,18 @@ mod tests {
     }
 
     #[test]
+    fn rclone_entries_parse() {
+        let json = r#"[
+            {"Path": "wiki1", "Size": -1, "ModTime": "2026-12-03T18:48:32.058+09:00", "IsDir": true},
+            {"Path": "a.pdf", "Size": 1424854, "ModTime": "2026-03-06T13:05:01+00:00", "IsDir": false}
+        ]"#;
+        let entries: Vec<RcloneEntry> = serde_json::from_str(json).unwrap();
+        assert!(entries[0].is_dir);
+        assert_eq!(entries[1].size, 1424854);
+        assert_eq!(entries[1].path, "a.pdf");
+    }
+
+    #[test]
     fn percent_decoding_keeps_invalid_escapes() {
         assert_eq!(percent_decode("a%20b"), "a b");
         assert_eq!(percent_decode("100%"), "100%");
@@ -1461,24 +2062,24 @@ mod tests {
     fn cache_path_never_escapes_the_cache_directory() {
         let p = cache_path("b", "../../etc/passwd");
         assert!(!p.to_string_lossy().contains(".."));
-        assert!(p.ends_with("b/etc/passwd") || p.ends_with("b/etc/passwd"));
+        assert!(p.ends_with("b/etc/passwd"));
     }
 
     #[test]
     fn config_parses_accounts() {
         let text = r#"
             [[account]]
-            provider = "oss"
+            kind = "oss"
             name = "Aliyun (work)"
             profile = "work"
 
             [[account]]
-            provider = "aws"
-            profile = "default"
+            kind = "b2"
+            remote = "b2"
         "#;
         let cfg: RemoteCfg = toml::from_str(text).unwrap();
         assert_eq!(cfg.accounts.len(), 2);
-        assert_eq!(cfg.accounts[0].label(), "Aliyun (work)");
-        assert_eq!(cfg.accounts[1].label(), "AWS (default)");
+        assert_eq!(Kind::from_id(&cfg.accounts[0].kind), Some(Kind::Oss));
+        assert_eq!(Kind::from_id(&cfg.accounts[1].kind), Some(Kind::B2));
     }
 }

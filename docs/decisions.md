@@ -599,3 +599,35 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   API call, and downloads cost egress. Bucket rows are flat (account,
   region and storage class in the detail column), so two accounts with
   the same bucket name stay distinguishable.
+
+## ADR-035: Remote buckets live in the sidebar tree and the details list
+
+- **Context.** ADR-034 shipped the remote view as its own window, one row
+  per bucket. The maintainer asked for the buckets in the left tree and
+  their contents in the right list, grouped by cloud provider, with
+  Backblaze B2 and Google Drive as well; remote loading must stay lazy and
+  a dead network must not affect local browsing.
+- **Decision.** A self-contained section (`remote.rs`) inside the main
+  window: the sidebar becomes a vertical split, a remote tree above the
+  local tree, and the right side a `GtkStack` between the local tabs and
+  the remote pane. The tree is provider → account → bucket → common
+  prefix. Expanding a provider shows its accounts (no I/O); expanding an
+  account lists its buckets; expanding a bucket or prefix lists that
+  level's first page of prefixes (`PAGE` = 200). Selecting a bucket or
+  prefix fills the pane; the pane keeps its own level stack for folders
+  and a “Load more” button. OSS/S3 keep server-side `ListObjectsV2`
+  paging; B2, Drive and FTP (an rclone FTP remote on the LAN, currently
+  the remote disk) go through `rclone lsjson --max-depth 1`, paged in
+  memory. Every request runs on a helper thread; the reply carries the
+  node id, a per-expansion request number and a pane serial, so stale
+  results are dropped. A failure marks only that node (warning icon,
+  tooltip) or the pane's status line; the local tree, tabs and search
+  never wait for the network.
+- **Consequences.** The sidebar is always split; the remote section costs
+  vertical room even when unused (drag the divider). rclone providers
+  fetch a whole folder per page, so a folder with very many entries is
+  slower and uses more memory than OSS/S3 (which page server-side). No
+  upload, delete or rename; downloads go to the cache and open. Bucket
+  identity in the cache includes provider and account, so equal bucket
+  names do not collide. `remote.toml` accounts now carry `kind` and
+  either `profile` (oss/aws) or `remote` (rclone).

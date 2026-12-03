@@ -1,84 +1,89 @@
-# Remote buckets (OSS / S3)
+# Remote buckets (OSS / S3 / B2 / Drive / FTP)
 
-Design of the remote-buckets view; the decision and its consequences are
-[ADR-034](../decisions.md), the code is `crates/tudi-gui/src/remote.rs`.
+Design of the remote view; the decision and its consequences are
+[ADR-034](../decisions.md) and [ADR-035](../decisions.md), the code is
+`crates/tudi-gui/src/remote.rs`.
 
 ## What it is
 
-A window, opened from the folder-remote button or `tudi --remote`, that
-lists the buckets of the configured accounts and browses one bucket one
-page at a time. It is **not** a mount: no FUSE, no gvfs, no index, no
-watcher. A stalled network can slow this window down; it cannot block the
-local file browser, because every subprocess call runs on a helper thread.
+A section of the main window, not a mount and not a second window:
 
-## Why paging
+- the sidebar is a vertical split: the **remote tree** above, the local
+  folder tree below (drag the divider);
+- the right side is a stack of the **local tabs** and the **remote pane**;
+  selecting a bucket or prefix in the tree shows the pane.
 
-A production bucket can hold tens of millions of objects. `ListObjectsV2` with
-`delimiter=/` returns the entries of a single “directory” (common
-prefixes and objects); the view asks for `PAGE` = 200 of them and shows
-the continuation token as a **Load more** button. Nothing is fetched
-until the user asks, and no page is ever listed recursively.
+The tree is grouped **provider → account → bucket → common prefix**. A
+provider with no configured accounts is not shown.
 
-## Data flow
+## Lazy loading
 
-```
- GTK main thread                 helper thread                CLI
- ───────────────                 ─────────────                ───
- open window ──► load_root ──►  list_account(acct)  ──►  ossutil api list-buckets
-      ▲                                                        aws s3api list-buckets
-      │ Msg::Buckets {serial,…}
-      └──────────────────────────────┐
- activate bucket ──► load_page ──►  list_page(bucket,prefix,token)
-      ▲                                    │
-      │ Msg::Page {serial,append,…}        └──►  ossutil api list-objects-v2
-      └────────────────────────────────────       aws s3api list-objects-v2
-```
+Nothing is listed until the user acts:
 
-`serial` is bumped on every navigation and non-append reload; a reply
-whose serial no longer matches is dropped. Appending a page keeps the
-serial, so its rows land under the ones already shown.
+| Action | I/O |
+|---|---|
+| expand a provider | none: its accounts come from configuration |
+| expand an account | one bucket list (`ListBuckets` / `rclone lsd`) |
+| expand a bucket or prefix | one page of that level's prefixes |
+| select a bucket or prefix | one page for the pane |
+| “Load more” | the next page |
 
-## Credentials and configuration
+A failed request marks only the node (warning icon and tooltip) or the
+pane's status; the local tree, tabs and search never wait for it. Every
+reply carries the node id, the expansion's request number and the pane's
+serial; stale replies are dropped.
 
-Nothing secret is stored by tudi:
+## Backends
 
-- **OSS**: the profile named in `remote.toml` is read from
-  `~/.aliyun/config.json` (AccessKey + region); `ossutil` gets the key
-  through `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET`, not argv.
-- **AWS**: `aws` uses its own profile chain (`~/.aws`), selected with
-  `--profile`.
+| Provider | Buckets | One level | Credentials |
+|---|---|---|---|
+| Alibaba Cloud OSS | `ossutil api list-buckets` | `api list-objects-v2 --delimiter / --max-keys 200` | `~/.aliyun/config.json` profile; key passed in the child's environment |
+| AWS S3 | `aws s3api list-buckets` | `s3api list-objects-v2 --max-keys 200` | AWS CLI profile chain |
+| B2 / Google Drive / FTP | `rclone lsjson remote: --max-depth 1` | `rclone lsjson remote:path --max-depth 1` | rclone's own remote configuration |
+
+OSS/S3 page on the server. rclone has no paged listing, so its folder is
+fetched once and paged in memory (token = offset); personal folders are
+small, and the work stays on a helper thread. AWS bucket regions are
+looked up with `get-bucket-location` when the bucket list does not say.
+
+## Configuration
 
 `$XDG_CONFIG_HOME/tudi/remote.toml`, when present, replaces detection:
 
 ```toml
 [[account]]
-provider = "oss"          # or "aws"
-name = "Aliyun (work)"    # shown in the bucket rows
-profile = "work"          # profile in the CLI's configuration
+kind = "oss"              # oss | aws | b2 | drive | ftp
+name = "Aliyun (work)"    # shown in the tree
+profile = "work"          # oss/aws: profile in the CLI's configuration
+
+[[account]]
+kind = "b2"
+name = "Backblaze B2"
+remote = "b2"             # rclone remote
 ```
 
-Without the file, every Aliyun profile with a static AccessKey is used,
-plus the AWS `default` profile when `~/.aws/credentials` exists.
+Without the file: every Aliyun profile with a static AccessKey, the AWS
+`default` profile when `~/.aws/credentials` exists, and every rclone
+remote whose type is `b2`, `drive` or `ftp`.
 
-## Rows and navigation
+## Rows and actions
 
-- Root: one row per bucket. The detail column shows account, region and
-  storage class, so identical bucket names in two accounts stay apart.
-- Bucket/prefix: common prefixes (“folders”, with a trailing `/`) then
-  objects. Activating a folder drills in; the header shows
-  `bucket / prefix` and Back returns.
-- Activating a file downloads it to
-  `~/.cache/tudi/remote/<bucket>/<key>` (components sanitized; a key can
-  never escape the cache) and opens it with the default application.
-  Files over 100 MB ask first.
-- AWS keys are URL-encoded in ListObjectsV2 replies (`EncodingType:
-  url`) and are decoded for display; OSS replies are plain.
+- Tree rows show a chevron (click to expand/collapse), an icon, the name
+  and a dim detail column (account profile, region/storage, …). Double
+  click or Enter toggles too.
+- The pane lists common prefixes first, then objects, with size, date and
+  non-standard storage class. Double-click a folder to drill in (Back
+  returns); the pane keeps its own level stack.
+- Double-click an object downloads it to
+  `~/.cache/tudi/remote/<provider>-<account>-<bucket>/<key>` (components
+  sanitized; a key can never escape the cache) and opens it with the
+  default application. Files over 100 MB ask first.
+- AWS keys are URL-encoded in ListObjectsV2 replies (`EncodingType: url`)
+  and are decoded; OSS and rclone replies are plain.
 
 ## Limits
 
-- One `max-keys=200` page per request; no recursive or full listing.
+- One `max-keys=200` page per request; no recursive listing.
+- rclone providers fetch a whole folder per page (see above).
 - No upload, delete, rename, preview or thumbnail.
-- A bucket's region is taken from the bucket list (OSS) or looked up with
-  `get-bucket-location` once (AWS) and cached for the window's lifetime.
-- A missing `ossutil`/`aws` binary or an expired credential is reported
-  in the status line; other accounts keep working.
+- The remote pane has no search index; memory search covers local files.

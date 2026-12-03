@@ -128,6 +128,10 @@ pub struct Browser {
     pub(crate) activity: crate::activity::Activity,
 
     pub(crate) show_hidden: Cell<bool>,
+    /// Remote buckets in the sidebar and their contents pane.
+    pub(crate) remote: Rc<crate::remote::RemoteSection>,
+    /// Right side: the local tabs or the remote pane.
+    pub(crate) view_stack: gtk::Stack,
 }
 
 fn home() -> PathBuf {
@@ -170,6 +174,7 @@ impl Browser {
         let (worker, replies) = Worker::start();
         let (thumbs, thumb_rx) = crate::thumbs::Thumbnailer::start();
         let thumbs = Rc::new(thumbs);
+        let remote = crate::remote::RemoteSection::new();
         let tx = worker.reply_sender();
         let watcher = tudi_core::watch::Watcher::start(WATCH_LIMIT, move |keys| {
             let _ = tx.send_blocking(Reply::Changed(keys));
@@ -228,10 +233,10 @@ impl Browser {
         view_toggle.set_visible(false);
         let gear = gtk::Button::from_icon_name("emblem-system-symbolic");
         gear.set_tooltip_text(Some(&tr("Settings (Ctrl+,)")));
-        let remote = gtk::Button::from_icon_name("folder-remote-symbolic");
-        remote.set_tooltip_text(Some(&tr("Remote buckets")));
+        let remote_button = gtk::Button::from_icon_name("folder-remote-symbolic");
+        remote_button.set_tooltip_text(Some(&tr("Remote buckets")));
         header.pack_end(&gear);
-        header.pack_end(&remote);
+        header.pack_end(&remote_button);
         header.pack_end(&view_toggle);
         header.pack_end(&hidden_toggle);
         header.pack_end(&preview_toggle);
@@ -329,6 +334,8 @@ impl Browser {
                 status_spinner: gtk::Spinner::new(),
                 activity: Default::default(),
                 show_hidden: Cell::new(show_hidden),
+                remote: remote.clone(),
+                view_stack: gtk::Stack::new(),
             }
         });
 
@@ -339,16 +346,27 @@ impl Browser {
             .child(&b.tree_view)
             .build();
         tree_scroll.add_css_class("tudi-tree-scroll");
+        tree_scroll.set_size_request(120, -1);
+        // Remote buckets sit above the local tree; each scrolls on its own
+        // and the divider between them is draggable.
+        let sidebar = gtk::Paned::new(gtk::Orientation::Vertical);
+        sidebar.set_start_child(Some(b.remote.sidebar_widget()));
+        sidebar.set_end_child(Some(&tree_scroll));
+        sidebar.set_position(220);
+        sidebar.set_resize_start_child(false);
+        sidebar.set_shrink_start_child(false);
         let files = gtk::Box::new(gtk::Orientation::Vertical, 0);
         files.append(&b.preview_paned);
-        let right = &files;
+        b.view_stack.add_named(&files, Some("local"));
+        b.view_stack
+            .add_named(b.remote.pane_widget(), Some("remote"));
+        b.view_stack.set_visible_child_name("local");
         // The divider between the panes is draggable; a wide handle makes it
         // easy to grab (the theme's default is a 1 px line).
-        tree_scroll.set_size_request(120, -1);
         let paned = gtk::Paned::builder()
             .orientation(gtk::Orientation::Horizontal)
-            .start_child(&tree_scroll)
-            .end_child(right)
+            .start_child(&sidebar)
+            .end_child(&b.view_stack)
             .position(state.tree_width.max(120))
             .shrink_start_child(false)
             .resize_start_child(false)
@@ -358,6 +376,12 @@ impl Browser {
             .vexpand(true)
             .build();
         b.paned.replace(Some(paned.clone()));
+        {
+            let stack = b.view_stack.clone();
+            b.remote.set_on_select(move || {
+                stack.set_visible_child_name("remote");
+            });
+        }
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.append(&header);
         content.append(&b.bar_widget());
@@ -401,9 +425,9 @@ impl Browser {
             }
         });
         let w = Rc::downgrade(&b);
-        remote.connect_clicked(move |_| {
+        remote_button.connect_clicked(move |_| {
             if let Some(b) = w.upgrade() {
-                crate::remote::open(&b.window);
+                b.show_remote();
             }
         });
         b.spawn_reply_loop(replies);
@@ -586,6 +610,7 @@ impl Browser {
             if b.syncing.get() {
                 return;
             }
+            b.show_local();
             let Some(row) = sel.selected_item().and_downcast::<sidebar::TreeRow>() else {
                 return;
             };
@@ -933,7 +958,18 @@ impl Browser {
     // --------------------------------------------------------- navigation
 
     /// Show `path` in the details list and reveal it in the tree.
+    /// Right side shows the local tabs.
+    pub(crate) fn show_local(&self) {
+        self.view_stack.set_visible_child_name("local");
+    }
+
+    /// Right side shows the remote pane (the sidebar tree drives it).
+    pub(crate) fn show_remote(&self) {
+        self.view_stack.set_visible_child_name("remote");
+    }
+
     pub fn navigate(self: &Rc<Self>, path: &Path, push_history: bool) {
+        self.show_local();
         let path = path.to_path_buf();
         if *self.tab().current.borrow() != path {
             // The find text and filter belong to the folder they were typed in.

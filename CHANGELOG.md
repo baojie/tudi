@@ -2,14 +2,17 @@
 
 ## Unreleased
 
-- Remote buckets (the folder-remote button in the header bar, or
-  `tudi --remote`):
-  Alibaba Cloud OSS and AWS S3 buckets, one bucket per row, each folder
-  shown a page at a time (200 entries) with “Load more”. No mount: a slow
-  network only slows that window. Credentials come from the `ossutil` and
-  `aws` CLIs; `~/.config/tudi/remote.toml` lists the accounts (they are
-  detected automatically when it is absent). Files are downloaded to the
-  cache and opened; files over 100 MB ask first.
+- Remote buckets in the sidebar: a remote tree above the local one,
+  grouped by cloud provider (Alibaba Cloud OSS, AWS S3, Backblaze B2,
+  Google Drive, FTP), then account, bucket and common prefix. Expanding
+  is lazy; a failed request marks only that node, never local browsing.
+  Selecting a bucket or prefix lists its first page (200 entries) in the
+  details list with “Load more”; files download to the cache and open
+  (over 100 MB asks first). OSS/S3 page on the server; B2/Drive/FTP go
+  through `rclone`. Credentials stay in the CLIs' configuration;
+  `~/.config/tudi/remote.toml` configures the accounts (detected
+  automatically when absent). The header-bar folder-remote button and
+  `tudi --remote` still switch to the pane.
 - Showing hidden files (`Ctrl+H`, the eye button) is remembered for new
   windows and the next start.
 - The folder tree no longer reopens the folders expanded in the last
