@@ -21,7 +21,7 @@ language = "en"
 [browse]
 show_hidden = false
 dirs_first = true
-sort = "name"          # name | size | mtime
+sort = "mtime"         # name | size | mtime
 # Sort Chinese names by pinyin, among the Latin letters (合同 near "hetong").
 pinyin_sort = false
 
@@ -81,7 +81,8 @@ impl Default for Browse {
         Self {
             show_hidden: false,
             dirs_first: true,
-            sort: SortBy::Name,
+            // Newest first by default.
+            sort: SortBy::Mtime,
             pinyin_sort: false,
         }
     }
