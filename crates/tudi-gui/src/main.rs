@@ -41,6 +41,7 @@ mod thumbs;
 mod tree_menu;
 mod undo;
 mod video;
+mod volumes;
 mod watchdog;
 mod worker;
 mod zoom;

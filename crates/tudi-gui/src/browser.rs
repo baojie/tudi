@@ -68,7 +68,6 @@ pub struct Browser {
     settings_strong: RefCell<Option<Rc<crate::settings::Settings>>>,
     /// The folder the tree's context menu was opened on.
     pub(crate) tree_target: RefCell<Option<crate::tree_menu::Target>>,
-    volume_monitor: RefCell<Option<gio::VolumeMonitor>>,
     /// Mount points of the disks last read from mountinfo.
     disk_paths: RefCell<Vec<PathBuf>>,
     zoom_toast: RefCell<Option<adw::Toast>>,
@@ -293,7 +292,6 @@ impl Browser {
                 settings: RefCell::default(),
                 settings_strong: RefCell::default(),
                 tree_target: RefCell::default(),
-                volume_monitor: RefCell::default(),
                 disk_paths: RefCell::default(),
                 zoom_toast: RefCell::default(),
                 paned: RefCell::default(),
@@ -496,26 +494,20 @@ impl Browser {
     }
 
     /// Mounted volumes (USB disks, other partitions) as tree roots, kept up
-    /// to date as they are mounted and unmounted.
+    /// to date as they are mounted and unmounted. GIO's monitor runs on its
+    /// own thread (see `volumes.rs`): it can block on D-Bus for 25 s.
     fn watch_volumes(self: &Rc<Self>) {
-        let monitor = gio::VolumeMonitor::get();
-        for m in monitor.mounts() {
-            self.add_volume(&m);
-        }
+        let rx = crate::volumes::subscribe();
         let w = Rc::downgrade(self);
-        monitor.connect_mount_added(move |_, m| {
-            if let Some(b) = w.upgrade() {
-                b.add_volume(m);
+        glib::spawn_future_local(async move {
+            while let Ok(e) = rx.recv().await {
+                let Some(b) = w.upgrade() else { return };
+                match e {
+                    crate::volumes::Event::Added { path, name } => b.add_volume_root(path, &name),
+                    crate::volumes::Event::Removed(path) => b.remove_root_at(&path),
+                }
             }
         });
-        let w = Rc::downgrade(self);
-        monitor.connect_mount_removed(move |_, m| {
-            if let Some(b) = w.upgrade() {
-                b.remove_volume(m);
-            }
-        });
-        // Keep the monitor (and its signals) alive with the window.
-        self.volume_monitor.replace(Some(monitor));
         self.watch_disks();
     }
 
@@ -573,14 +565,6 @@ impl Browser {
         }
     }
 
-    fn add_volume(&self, m: &gio::Mount) {
-        if m.is_shadowed() {
-            return;
-        }
-        let Some(path) = m.root().path() else { return };
-        self.add_volume_root(path, &m.name());
-    }
-
     /// Add a volume root unless its folder is already one.
     fn add_volume_root(&self, path: PathBuf, name: &str) {
         if path == Path::new("/") || self.roots.borrow().iter().any(|(p, _)| *p == path) {
@@ -588,11 +572,6 @@ impl Browser {
         }
         let id = self.tree.add_root(&path.to_string_lossy(), name);
         self.roots.borrow_mut().push((path, id));
-    }
-
-    fn remove_volume(&self, m: &gio::Mount) {
-        let Some(path) = m.root().path() else { return };
-        self.remove_root_at(&path);
     }
 
     /// Remove a volume root. Home and File System (the first two roots)

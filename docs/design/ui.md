@@ -88,7 +88,9 @@ Code: `crates/tudi-gui/src/`. Plan: `docs/PLAN.md` §5.3, §5.7.
 - Roots: Home, File System, then every mounted disk (ADR-033): the
   mounts of `gio::VolumeMonitor` plus disk mounts read from
   `/proc/self/mountinfo` (fstab mounts such as `/data`, which GIO hides),
-  added and removed live.
+  added and removed live. The volume monitor lives on its own thread
+  (`tudi-volumes`, `volumes.rs`, ADR-037): creating it makes synchronous
+  D-Bus calls to the gvfs monitors, which wait 25 s when one of them hangs.
 - Selecting a folder shows it in the list. Navigation from anywhere reveals
   the folder in the tree: ancestors are expanded (listing as needed) and the
   folder is selected; if the path goes through a hidden folder while hidden
