@@ -68,6 +68,14 @@ These protect the budgets in PLAN.md §2. Violations are bugs.
 - One logical change per commit. Do not commit generated fixtures, snapshots,
   or benchmark output other than `docs/benchmarks.md`.
 
+## Versions
+
+- Version numbers follow the maintainer's standing rule R14: a release
+  that only fixes bugs bumps the patch number (0.2.0 → 0.2.1); a release
+  that adds features bumps the minor number (0.1.x → 0.2.0). Changing the
+  workspace version in `Cargo.toml` makes the local post-commit hook
+  rebuild and reinstall tudi.
+
 ## Testing locally
 
 ```sh

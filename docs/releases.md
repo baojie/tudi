@@ -5,6 +5,20 @@ list of changes is in [`CHANGELOG.md`](../CHANGELOG.md). Screenshots are
 made with `scripts/screenshots.py` from a demo home folder in a sandbox,
 so they show no real files.
 
+## 0.2.0 — 2026-12-09
+
+Remote buckets in the sidebar, undo, a preview pane, and no more freezes
+on a dead network mount.
+
+- Remote buckets (Alibaba Cloud OSS, AWS S3, Backblaze B2, Dropbox,
+  Google Drive, WebDAV, FTP) below the local tree, listed page by page.
+- Undo (`Ctrl+Z`) for moves, copies, renames, trashing and new items;
+  replace / skip / keep both when names collide.
+- A preview pane, right of or below the list; a clickable path bar.
+- A dead `sshfs` or other network mount no longer freezes the window: it
+  is shown as not responding. A watchdog writes
+  `~/.local/state/tudi/hang-*.log` if the interface ever stalls.
+
 ## 0.1.2 — 2026-11-20
 
 Tabs and a side-by-side view, thumbnails, drag and drop, resizable

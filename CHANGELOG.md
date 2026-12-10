@@ -1,7 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-09
 
+- Fix: a dead network mount (an `sshfs` whose server is gone) froze
+  tudi. Starting it, or opening a window after all were closed, waited
+  25 s for GIO's volume monitor, which now runs on its own thread; opening the dead mount twice used up the
+  listing threads, so every folder after it stayed at "Reading folder…".
+  Listings stuck for 2 s are now replaced by fresh threads, a network or
+  FUSE mount that has not answered for 5 s is shown as "not responding",
+  and further folders on it fail at once until it answers again.
+- A hang watchdog: when the main loop stalls for 3 s
+  (`TUDI_HANG_SECS`), `~/.local/state/tudi/hang-*.log` gets every
+  thread's state and stack (stacks need `gdb`).
+- `scripts/hang-check.sh`: checks, in a headless session, that tudi stays
+  responsive next to a FUSE mount that never answers.
 - Remote buckets in the sidebar: the local tree above, the remote tree
   below,
   grouped by cloud provider (Alibaba Cloud OSS, AWS S3, Backblaze B2,
