@@ -30,6 +30,28 @@ Code: `crates/tudi-core/src/listing/`. Plan: `docs/PLAN.md` §5.1.
    batch with `complete = true`; after `cancel` (or drop) no `complete`
    batch is sent.
 
+## Listing threads and dead mounts
+
+The GUI lists on two threads (`tudi-list-N`, `crates/tudi-gui/src/worker.rs`).
+A call on a dead network or FUSE mount (an `sshfs` whose server is gone)
+blocks in the kernel for good; it cannot be cancelled and even SIGKILL waits.
+So the pool is supervised (`tudi-list-watch`, every 250 ms, ADR-037):
+
+- A job running for 2 s no longer counts as a free thread; a stand-in is
+  started, so two free threads always remain (at most 16 threads in all).
+  A stand-in retires once the stuck job returns.
+- A pane or tree listing on a network/FUSE mount (`mounts::remote_mount_of`,
+  read from mountinfo without touching the path) that has run for 5 s is
+  answered with a `TimedOut` error, "*mount* is not responding", shown in
+  the status bar or on the tree row. Until it returns, new listings on that
+  mount fail at once instead of sending more threads into it.
+- If the stuck job returns after all, its result still arrives: the pane
+  shows it when it is still the current listing (same generation).
+
+The metadata (`tudi-meta-N`) and thumbnail threads are not supervised: on a
+mount whose directories list but whose `statx` hangs, sizes and dates stay
+blank; the interface stays responsive.
+
 ## Natural order
 
 `natural::compare` is the definition; `natural::key` is proven equivalent by

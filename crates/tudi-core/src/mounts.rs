@@ -116,6 +116,57 @@ pub fn disks(mountinfo: &str) -> Vec<Disk> {
     out
 }
 
+/// Whether a filesystem type is served over the network or by a FUSE
+/// daemon: a call on it can block for as long as the server or daemon does
+/// not answer (a dead `sshfs` blocks forever).
+pub fn is_remote_fs(fstype: &str) -> bool {
+    const REMOTE: &[&str] = &[
+        "fuse",
+        "nfs",
+        "nfs4",
+        "cifs",
+        "smb3",
+        "smbfs",
+        "9p",
+        "ceph",
+        "glusterfs",
+        "afs",
+        "davfs",
+        "lustre",
+        "beegfs",
+        "virtiofs",
+    ];
+    REMOTE.contains(&fstype) || (fstype.starts_with("fuse.") && fstype != "fuse.portal")
+}
+
+/// The mount point of the deepest mount holding `path`, if that mount is a
+/// network or FUSE one ([`is_remote_fs`]). Pure string work on the table:
+/// it never touches `path`.
+pub fn remote_mount_of(mountinfo: &str, path: &Path) -> Option<PathBuf> {
+    let mut best: Option<(PathBuf, bool)> = None;
+    for line in mountinfo.lines() {
+        let f: Vec<&str> = line.split(' ').collect();
+        let Some(dash) = f.iter().position(|x| *x == "-") else {
+            continue;
+        };
+        if f.len() < dash + 2 || dash < 5 {
+            continue;
+        }
+        let point = PathBuf::from(OsString::from_vec(unescape(f[4])));
+        if !path.starts_with(&point) {
+            continue;
+        }
+        // Later lines mount over earlier ones at the same point.
+        if best
+            .as_ref()
+            .is_none_or(|(b, _)| point.components().count() >= b.components().count())
+        {
+            best = Some((point, is_remote_fs(f[dash + 1])));
+        }
+    }
+    best.and_then(|(p, remote)| remote.then_some(p))
+}
+
 /// Blocks on `/proc/self/mountinfo` until the mount table changes. Use from
 /// a worker thread.
 pub struct MountWatcher {
@@ -190,6 +241,34 @@ mod tests {
         );
         assert_eq!(d[0].name, "extra");
         assert_eq!(d[4].name, "Ubuntu 24.04");
+    }
+
+    #[test]
+    fn remote_mounts_are_found_without_touching_the_path() {
+        let t = format!(
+            "{SAMPLE}50 29 0:70 / /home/user/mnt/box rw - fuse.sshfs host:/srv rw\n\
+             51 50 8:33 / /home/user/mnt/box/usb rw - ext4 /dev/sde1 rw\n\
+             52 29 0:71 / /net/share rw - nfs4 nas:/share rw\n"
+        );
+        let m = |p: &str| remote_mount_of(&t, Path::new(p));
+        assert_eq!(
+            m("/home/user/mnt/box/a/b"),
+            Some(PathBuf::from("/home/user/mnt/box"))
+        );
+        assert_eq!(
+            m("/home/user/mnt/box"),
+            Some(PathBuf::from("/home/user/mnt/box"))
+        );
+        // A local disk mounted inside the remote one is local.
+        assert_eq!(m("/home/user/mnt/box/usb/x"), None);
+        assert_eq!(m("/net/share/x"), Some(PathBuf::from("/net/share")));
+        assert_eq!(m("/home/user/mnt/boxer"), None);
+        assert_eq!(m("/data/x"), None);
+        assert_eq!(
+            m("/run/user/1000/gvfs/smb"),
+            Some(PathBuf::from("/run/user/1000/gvfs"))
+        );
+        assert!(!is_remote_fs("fuseblk"));
     }
 
     #[test]
