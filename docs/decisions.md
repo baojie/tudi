@@ -650,3 +650,41 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   minutes stale until F5. The cache is per window and dies with it; it
   holds names, sizes and dates, not file contents. Bucket totals
   (`GetBucketStat`) are cached for the window's lifetime, not by this TTL.
+
+## ADR-037: Nothing that can wait on a dead mount runs on the main thread; a watchdog reports stalls
+
+- **Context.** tudi froze on the maintainer's desktop (2026-12-09) while
+  an `sshfs` mount (`~/mnt/remote-disk`) was dead: every call on it
+  blocks in the kernel forever. Two paths turned that into a frozen
+  window. (1) `Browser::watch_volumes` called `gio::VolumeMonitor::get()`
+  on the main thread; that makes synchronous D-Bus calls to the gvfs
+  volume monitors, and `gvfs-udisks2-volume-monitor` was itself stuck on
+  the dead mount (state D, `fuse_get_req`), so each call waited for the
+  25 s D-Bus timeout, at every new window after the last one closed.
+  (2) Opening the dead mount (or a folder below it) twice put both
+  listing threads into the kernel for good; every later listing, local
+  ones included, queued behind them and the list showed "Reading folder…"
+  forever. Neither left anything in the journal.
+- **Decision.** The GIO volume monitor is created and used only on a
+  `tudi-volumes` thread with its own main context, once per process;
+  windows subscribe to its add/remove events. The listing pool is
+  supervised: a job over 2 s is counted out and replaced by a stand-in
+  thread (at most 16 threads); a listing on a network/FUSE mount over 5 s
+  is reported as "not responding", and later listings on that mount fail
+  at once until the stuck one returns. A hang watchdog (`watchdog.rs`)
+  checks a 200 ms main-loop heartbeat from a plain thread; after 3 s of
+  silence (`TUDI_HANG_SECS`) it writes
+  `$XDG_STATE_HOME/tudi/hang-*.log` with every thread's state, wait channel
+  and system call from `/proc/self/task`, then all stacks from `gdb` (the
+  process names the gdb child as its ptracer with `PR_SET_PTRACER`, since
+  Yama `ptrace_scope=1` only lets ancestors attach). `scripts/hang-check.sh`
+  reproduces the dead mount without root (`sshfs -o delay_connect` with an
+  ssh command that never connects) in a headless session and fails if the
+  main loop stalls for 1 s.
+- **Consequences.** A dead mount costs at most one stuck thread per
+  attempt within 5 s and an error message, never the window. Threads stuck
+  in the kernel cannot be reclaimed until the mount answers or is
+  unmounted (`fusermount3 -uz`, or killing its `sshfs`). Metadata and
+  thumbnail threads are not supervised. The watchdog thread wakes every
+  0.75 s; `gdb` must be installed for stacks, otherwise the report has the
+  `/proc` part only.

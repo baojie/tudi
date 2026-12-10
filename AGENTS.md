@@ -80,7 +80,13 @@ cargo run -p tudi-gui -- ~/.cache/tudi-fixtures/flat-100k
 # root (running cargo under sudo leaves root-owned files in target/):
 cargo test -p tudi-fanotifyd --no-run   # prints the test binary path
 sudo target/debug/deps/tudi_fanotifyd-<hash> --ignored
+# responsiveness next to a dead network mount (sshfs, headless gnome-shell):
+cargo build --release -p tudi-gui && scripts/hang-check.sh
 ```
+
+If tudi stops responding, look for `~/.local/state/tudi/hang-*.log`: the
+watchdog writes one per stall over 3 s (`TUDI_HANG_SECS`), with all thread
+stacks.
 
 ## Things not to do
 
