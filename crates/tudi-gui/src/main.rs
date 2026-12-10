@@ -41,6 +41,7 @@ mod thumbs;
 mod tree_menu;
 mod undo;
 mod video;
+mod watchdog;
 mod worker;
 mod zoom;
 
@@ -406,6 +407,7 @@ fn main() -> glib::ExitCode {
     app.connect_startup(|app| {
         // Resident instance: closing the last window keeps the process.
         std::mem::forget(app.hold());
+        watchdog::install();
         let css = gtk::CssProvider::new();
         css.load_from_string(CSS);
         gtk::style_context_add_provider_for_display(
