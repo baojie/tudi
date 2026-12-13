@@ -70,11 +70,14 @@ These protect the budgets in PLAN.md §2. Violations are bugs.
 
 ## Versions
 
-- Version numbers follow the maintainer's standing rule R14: a release
-  that only fixes bugs bumps the patch number (0.2.0 → 0.2.1); a release
-  that adds features bumps the minor number (0.1.x → 0.2.0). Changing the
-  workspace version in `Cargo.toml` makes the local post-commit hook
-  rebuild and reinstall tudi.
+- Version numbers follow the maintainer's standing rule R14: every
+  release, bug fixes and new features alike, bumps the last number
+  (0.2.2 → 0.2.3). When the minor number goes up (0.2.x → 0.3.0) is the
+  maintainer's decision. Changed 2026-12-12 (before: features bumped the
+  minor number); the maintainer's words: 「小版本means 0.2.x」, and asked
+  whether to change R14: 「要，改 R14」. Changing the workspace version in
+  `Cargo.toml` makes the local post-commit hook rebuild and reinstall
+  tudi.
 
 ## Testing locally
 
