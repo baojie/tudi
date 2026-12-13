@@ -9,7 +9,11 @@ Design of the remote view; the decision and its consequences are
 A section of the main window, not a mount and not a second window:
 
 - the sidebar is a vertical split: the **local folder tree** above, the
-  **remote tree** below (drag the divider);
+  **remote tree** below. The remote section is folded to its heading
+  (“› Remote buckets”) by default; click the heading, or drag the divider
+  up, to unfold it, and drag the divider to set its height. Dragging it
+  down to the heading folds it again. The height and the folded state are
+  remembered in `state.toml` ([ADR-040](../decisions.md));
 - the right side is a stack of the **local tabs** and the **remote pane**;
   selecting a bucket or prefix in the tree shows the pane.
 

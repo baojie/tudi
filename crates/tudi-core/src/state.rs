@@ -35,6 +35,12 @@ pub struct WindowState {
     pub preview_width: i32,
     /// The preview pane is below the list instead of right of it.
     pub preview_below: bool,
+    /// Height of the remote buckets section of the sidebar when it is
+    /// unfolded, in pixels: where the user last dragged the divider
+    /// between the local tree and the remote buckets.
+    pub remote_height: i32,
+    /// The remote buckets section shows only its heading (the default).
+    pub remote_collapsed: bool,
 }
 
 impl Default for WindowState {
@@ -54,6 +60,8 @@ impl Default for WindowState {
             right_tabs: Vec::new(),
             preview_width: 0,
             preview_below: false,
+            remote_height: 220,
+            remote_collapsed: true,
         }
     }
 }
@@ -114,6 +122,12 @@ mod tests {
         let back = WindowState::load(&p);
         assert_eq!(back, s);
         assert_eq!(back.expanded, ["/tmp/合同"]);
+        // A state file from before the remote section folded: folded.
+        std::fs::write(&p, "width = 900\npreview_below = true\n").unwrap();
+        let old = WindowState::load(&p);
+        assert_eq!((old.width, old.preview_below), (900, true));
+        assert!(old.remote_collapsed);
+        assert_eq!(old.remote_height, 220);
         std::fs::write(&p, "width = \"oops\"").unwrap();
         assert_eq!(WindowState::load(&p), WindowState::default());
     }

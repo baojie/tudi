@@ -778,3 +778,36 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   `GSK_RENDERER`. If the GL driver path hangs instead, the watchdog now
   reports it with stacks (main loop silent). Whether this also prevents
   the puti freeze is not known; ADR-038's frame-stall reports will tell.
+
+## ADR-040: The remote buckets section folds to its heading by default; the sidebar divider is remembered
+
+- **Context.** ADR-035 split the sidebar into the local tree and the
+  remote buckets with a draggable divider, but the divider was placed
+  220 px above the bottom on every start, and the remote section took that
+  room even for users who never open a bucket. The maintainer asked
+  (2026-12-12) for the divider between local files and remote buckets to
+  be draggable with its place remembered, and for the remote section to
+  be folded by default.
+- **Decision.** The section's heading ("› Remote buckets") is a flat
+  button that folds and unfolds the section; folded, only the heading
+  shows and the local tree takes the rest. The divider is a wide
+  `GtkPaned` handle. Unfolded, a drag sets the section's height, which is
+  remembered (`remote_height`, at least 120 px) with the folded state
+  (`remote_collapsed`, default true) in `state.toml`; an unfolded start
+  restores the height and GTK keeps it while the window is resized. A
+  drag also folds and unfolds: pulling a folded section up past its
+  unfolded minimum + 24 px unfolds it, and pushing an unfolded one to
+  within 8 px of its minimum folds it. The thresholds are 16 px apart, so
+  a drag never flips back and forth. A smaller pull on a folded section
+  snaps back to the heading. The header's remote button unfolds the
+  section. The rule is the pure function `split_step` in `browser.rs`,
+  with unit tests.
+- **Consequences.** New users and old state files start folded (the
+  setting is absent, so the default applies); whoever unfolds keeps it
+  unfolded. Folding changes no I/O: listing was already lazy (ADR-035).
+  The folded divider is placed after GTK has measured the folded section
+  again (on the next `max-position` change, on idle), so for one frame
+  after a fold it can sit at the unfolded minimum. The bucket tree's
+  minimum height is measured only once it has been shown; before that a
+  60 px guess is used (59 px measured at 100% zoom), so at other zooms
+  the very first drag-unfold threshold can be a few pixels off.

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The remote buckets section of the sidebar starts folded to its heading;
+  click the heading or drag the divider up to unfold it. The divider
+  between the local tree and the remote buckets is easier to grab, and
+  its position and the folded state are remembered for the next start.
+
 ## 0.2.2 — 2026-12-12
 
 - Fix: tudi could freeze for good inside GTK's Vulkan renderer, waiting on

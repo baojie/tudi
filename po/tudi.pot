@@ -588,6 +588,10 @@ msgstr ""
 msgid "Double-click a row to expand or collapse"
 msgstr ""
 
+#: crates/tudi-gui/src/remote.rs
+msgid "Show or hide the remote buckets"
+msgstr ""
+
 #: crates/tudi-gui/src/remote.rs:1282
 msgid "Back"
 msgstr ""

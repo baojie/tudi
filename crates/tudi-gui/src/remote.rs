@@ -1090,8 +1090,21 @@ struct State {
 
 // --------------------------------------------------------------- section
 
+/// The sidebar body's minimum height before it was ever shown (measured:
+/// 59 px at 100% zoom).
+const BODY_MIN_GUESS: i32 = 60;
+
 pub struct RemoteSection {
     sidebar: gtk::Box,
+    /// The "Remote buckets" heading: a button that folds the section.
+    heading: gtk::Button,
+    chevron: gtk::Image,
+    /// Everything below the heading (hidden while folded).
+    body: gtk::Box,
+    collapsed: Cell<bool>,
+    /// The body's minimum height when last shown (0: not shown yet).
+    body_min: Cell<i32>,
+    on_collapse: RefCell<Option<Box<dyn Fn()>>>,
     pane: gtk::Box,
     tree_list: gtk::ListView,
     tree_store: gio::ListStore,
@@ -1263,19 +1276,32 @@ impl RemoteSection {
             .child(&tree_list)
             .build();
 
-        let heading = gtk::Label::new(Some(&tr("Remote buckets")));
-        heading.set_xalign(0.0);
-        heading.add_css_class("dim-label");
-        heading.add_css_class("caption");
-        heading.set_margin_start(8);
-        heading.set_margin_top(4);
-        heading.set_margin_bottom(2);
-        heading.set_tooltip_text(Some(&tr("Double-click a row to expand or collapse")));
+        // The heading folds the section; it starts folded.
+        let label = gtk::Label::new(Some(&tr("Remote buckets")));
+        label.set_xalign(0.0);
+        label.add_css_class("dim-label");
+        label.add_css_class("caption");
+        let chevron = gtk::Image::from_icon_name("pan-end-symbolic");
+        chevron.add_css_class("dim-label");
+        let heading_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        heading_box.append(&chevron);
+        heading_box.append(&label);
+        let heading = gtk::Button::builder()
+            .child(&heading_box)
+            .has_frame(false)
+            .tooltip_text(tr("Show or hide the remote buckets"))
+            .build();
+        heading.add_css_class("tudi-remote-heading");
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        body.append(&tree_scroll);
+        body.set_vexpand(true);
+        body.set_visible(false);
+        tree_list.set_tooltip_text(Some(&tr("Double-click a row to expand or collapse")));
         let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 0);
         sidebar.add_css_class("tudi-remote-sidebar");
         sidebar.append(&heading);
-        sidebar.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        sidebar.append(&tree_scroll);
+        sidebar.append(&body);
 
         // ---- pane
         let back = gtk::Button::from_icon_name("go-previous-symbolic");
@@ -1381,6 +1407,12 @@ impl RemoteSection {
         let (tx, rx) = async_channel::unbounded::<Msg>();
         let r = Rc::new(RemoteSection {
             sidebar,
+            heading,
+            chevron,
+            body,
+            collapsed: Cell::new(true),
+            body_min: Cell::new(0),
+            on_collapse: RefCell::default(),
             pane,
             tree_list,
             tree_store,
@@ -1455,12 +1487,60 @@ impl RemoteSection {
             }
         });
         let weak = Rc::downgrade(&r);
+        r.heading.connect_clicked(move |_| {
+            if let Some(r) = weak.upgrade() {
+                r.set_collapsed(!r.collapsed.get());
+            }
+        });
+        let weak = Rc::downgrade(&r);
         r.more.connect_clicked(move |_| {
             if let Some(r) = weak.upgrade() {
                 r.pane_more();
             }
         });
         r
+    }
+
+    /// Whether the section shows only its heading.
+    pub fn is_collapsed(&self) -> bool {
+        self.collapsed.get()
+    }
+
+    /// Fold or unfold the section; tells the window (to move the divider).
+    pub fn set_collapsed(&self, collapsed: bool) {
+        if self.collapsed.replace(collapsed) == collapsed {
+            return;
+        }
+        self.body.set_visible(!collapsed);
+        self.chevron.set_icon_name(Some(if collapsed {
+            "pan-end-symbolic"
+        } else {
+            "pan-down-symbolic"
+        }));
+        if let Some(f) = &*self.on_collapse.borrow() {
+            f();
+        }
+    }
+
+    pub fn set_on_collapse(&self, f: impl Fn() + 'static) {
+        self.on_collapse.replace(Some(Box::new(f)));
+    }
+
+    /// Minimum heights of the sidebar part: folded (the heading alone)
+    /// and unfolded (with the bucket tree).
+    pub fn min_heights(&self) -> (i32, i32) {
+        let min = |w: &gtk::Widget| w.measure(gtk::Orientation::Vertical, -1).0;
+        let folded = min(self.heading.upcast_ref());
+        // A hidden body measures 0 until it has been shown once: use the
+        // last measurement while it was shown.
+        if self.body.is_visible() {
+            self.body_min.set(min(self.body.upcast_ref()));
+        }
+        let body = match self.body_min.get() {
+            0 => BODY_MIN_GUESS,
+            m => m,
+        };
+        (folded, folded + body)
     }
 
     pub fn sidebar_widget(&self) -> &gtk::Widget {

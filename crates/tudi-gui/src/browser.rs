@@ -124,6 +124,13 @@ pub struct Browser {
     pub(crate) forward: gtk::Button,
     pub(crate) status: gtk::Label,
     pub(crate) status_spinner: gtk::Spinner,
+    /// Height of the unfolded remote section (the sidebar divider).
+    remote_height: Cell<i32>,
+    /// Set while the sidebar divider is moved by code, or while a drag
+    /// folds or unfolds the remote section (which must not move it).
+    split_sync: Cell<bool>,
+    /// The sidebar divider has been placed after the first allocation.
+    split_placed: Cell<bool>,
     pub(crate) activity: crate::activity::Activity,
 
     pub(crate) show_hidden: Cell<bool>,
@@ -330,6 +337,9 @@ impl Browser {
                 forward,
                 status,
                 status_spinner: gtk::Spinner::new(),
+                remote_height: Cell::new(state.remote_height.max(MIN_REMOTE_HEIGHT)),
+                split_sync: Cell::new(false),
+                split_placed: Cell::new(false),
                 activity: Default::default(),
                 show_hidden: Cell::new(show_hidden),
                 remote: remote.clone(),
@@ -345,24 +355,58 @@ impl Browser {
             .build();
         tree_scroll.add_css_class("tudi-tree-scroll");
         tree_scroll.set_size_request(120, -1);
-        // Remote buckets sit above the local tree; each scrolls on its own
-        // and the divider between them is draggable.
-        // Local tree above, remote buckets below; the divider is draggable
-        // and the local tree takes the extra height when the window grows.
+        // Local tree above, remote buckets below (ADR-040). The remote
+        // section is folded to its heading by default; the divider (wide,
+        // draggable) sets its height when unfolded, remembered across
+        // sessions with the folded state. Dragging the divider up unfolds
+        // it, down to the heading folds it; a click on the heading toggles.
         let sidebar = gtk::Paned::new(gtk::Orientation::Vertical);
         sidebar.set_start_child(Some(&tree_scroll));
         sidebar.set_end_child(Some(b.remote.sidebar_widget()));
-        sidebar.set_position((state.height - 220).max(120));
+        sidebar.set_wide_handle(true);
         sidebar.set_resize_start_child(true);
         sidebar.set_shrink_start_child(true);
         sidebar.set_resize_end_child(false);
         sidebar.set_shrink_end_child(false);
+        b.remote.set_collapsed(state.remote_collapsed);
+        // A first guess before the sidebar has a height (GTK clamps it
+        // when laying out; placed exactly after the first allocation).
+        sidebar.set_position(if state.remote_collapsed {
+            state.height
+        } else {
+            (state.height - 60 - b.remote_height.get()).max(MIN_TREE_HEIGHT)
+        });
         {
-            let paned = sidebar.clone();
-            sidebar.connect_map(move |_| {
-                let h = paned.height();
-                if h > 260 {
-                    paned.set_position(h - 220);
+            // Exact once an allocation is known; on the next idle, as the
+            // divider must not move inside an allocation.
+            let w = Rc::downgrade(&b);
+            sidebar.connect_max_position_notify(move |p| {
+                let Some(b) = w.upgrade() else { return };
+                // Also when folded: folding hides the bucket tree, and the
+                // divider can go down to the heading only once GTK has
+                // measured the section again.
+                if b.split_placed.replace(true) && !b.remote.is_collapsed() {
+                    return;
+                }
+                let (w, p) = (Rc::downgrade(&b), p.downgrade());
+                glib::idle_add_local_once(move || {
+                    if let (Some(b), Some(p)) = (w.upgrade(), p.upgrade()) {
+                        b.place_sidebar_split(&p);
+                    }
+                });
+            });
+            let (w, p) = (Rc::downgrade(&b), sidebar.downgrade());
+            b.remote.set_on_collapse(move || {
+                if let (Some(b), Some(p)) = (w.upgrade(), p.upgrade())
+                    && !b.split_sync.get()
+                {
+                    b.place_sidebar_split(&p);
+                }
+            });
+            let w = Rc::downgrade(&b);
+            sidebar.connect_position_notify(move |p| {
+                if let Some(b) = w.upgrade() {
+                    b.sidebar_split_dragged(p);
                 }
             });
         }
@@ -946,6 +990,7 @@ impl Browser {
     /// Right side shows the remote pane (the sidebar tree drives it).
     pub(crate) fn show_remote(&self) {
         self.view_stack.set_visible_child_name("remote");
+        self.remote.set_collapsed(false);
     }
 
     /// F5 while the remote pane is shown: clear its cache and re-list.
@@ -1331,6 +1376,52 @@ impl Browser {
         self.zoom_toast.replace(Some(t));
     }
 
+    /// Put the sidebar divider where the remote section's state wants it.
+    fn place_sidebar_split(&self, p: &gtk::Paned) {
+        let h = p.height();
+        if h <= 0 {
+            return;
+        }
+        let pos = if self.remote.is_collapsed() {
+            // As low as the heading allows.
+            p.max_position()
+        } else {
+            (h - self.remote_height.get()).max(MIN_TREE_HEIGHT)
+        };
+        self.split_sync.set(true);
+        p.set_position(pos);
+        self.split_sync.set(false);
+    }
+
+    /// The sidebar divider moved: by a drag, or by GTK keeping the remote
+    /// section's height while the window is resized.
+    fn sidebar_split_dragged(&self, p: &gtk::Paned) {
+        let h = p.height();
+        if self.split_sync.get() || h <= 0 || !p.is_mapped() {
+            return;
+        }
+        let (folded, unfolded) = self.remote.min_heights();
+        let height = h - p.position();
+        let step = split_step(self.remote.is_collapsed(), height, folded, unfolded);
+        match step {
+            SplitStep::Keep => {}
+            SplitStep::Remember(height) => self.remote_height.set(height),
+            // Folded but pulled up a little: back to the heading.
+            SplitStep::Snap => self.place_sidebar_split(p),
+            // Folding moves the divider down to the heading.
+            SplitStep::Fold => self.remote.set_collapsed(true),
+            SplitStep::Unfold => {
+                if height >= MIN_REMOTE_HEIGHT {
+                    self.remote_height.set(height);
+                }
+                // The pointer keeps the divider; only show the body.
+                self.split_sync.set(true);
+                self.remote.set_collapsed(false);
+                self.split_sync.set(false);
+            }
+        }
+    }
+
     /// Window state to remember: size, current folder, expanded folders.
     pub fn snapshot_state(&self) -> WindowState {
         let mut st = WindowState {
@@ -1339,6 +1430,8 @@ impl Browser {
             size_column: self.columns.size.get().unwrap_or(0),
             preview_width: self.preview_width(),
             preview_below: self.preview_below.get(),
+            remote_height: self.remote_height.get(),
+            remote_collapsed: self.remote.is_collapsed(),
             date_column: self.columns.date.get().unwrap_or(0),
             width: self.window.default_width(),
             height: self.window.default_height(),
@@ -1446,6 +1539,43 @@ impl Browser {
     }
 
     // Test hooks for TUDI_DEV_SCRIPT.
+    fn dev_sidebar(&self) -> Option<gtk::Paned> {
+        self.tree_view
+            .ancestor(gtk::Paned::static_type())
+            .and_downcast()
+    }
+
+    /// `remotesplit`: the sidebar divider and the remote section's state.
+    pub(crate) fn dev_sidebar_split(&self) -> String {
+        let Some(p) = self.dev_sidebar() else {
+            return "no sidebar".into();
+        };
+        let min = p
+            .end_child()
+            .map_or(0, |e| e.measure(gtk::Orientation::Vertical, -1).0);
+        format!(
+            "collapsed={} sidebar={} remote={} min={} remembered={}",
+            self.remote.is_collapsed(),
+            p.height(),
+            p.end_child().map_or(0, |e| e.height()),
+            min,
+            self.remote_height.get()
+        )
+    }
+
+    /// `remotedrag PX`: move the divider as a drag would, leaving the
+    /// remote section `px` high.
+    pub(crate) fn dev_drag_split(&self, px: i32) {
+        if let Some(p) = self.dev_sidebar() {
+            p.set_position(p.height() - px);
+        }
+    }
+
+    /// `remotetoggle`: as a click on the section's heading.
+    pub(crate) fn dev_toggle_remote(&self) {
+        self.remote.set_collapsed(!self.remote.is_collapsed());
+    }
+
     pub(crate) fn dev_bar_labels(&self) -> Vec<String> {
         let mut out = Vec::new();
         let mut c = self.bar_box.first_child();
@@ -2061,4 +2191,95 @@ pub(crate) fn open_default(path: &Path, window: &adw::ApplicationWindow) {
             tracing::warn!("cannot open {uri}: {e}");
         }
     });
+}
+
+/// The remote section is never remembered or unfolded smaller than this.
+const MIN_REMOTE_HEIGHT: i32 = 120;
+/// The local tree keeps at least this much when the remote section unfolds.
+const MIN_TREE_HEIGHT: i32 = 60;
+/// Drag the folded section this far above its unfolded minimum to unfold.
+const UNFOLD_DRAG: i32 = 24;
+/// A folded section this much taller than its heading (the divider's
+/// handle) is left alone.
+const SNAP_SLACK: i32 = 8;
+/// Drag the unfolded section to within this of its minimum to fold.
+const FOLD_DRAG: i32 = 8;
+
+/// What a move of the sidebar divider does to the remote section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SplitStep {
+    Keep,
+    /// Unfolded and resized: remember this height.
+    Remember(i32),
+    /// Folded but taller than its heading: move the divider back.
+    Snap,
+    Fold,
+    Unfold,
+}
+
+/// `height`: the remote section's height after the divider moved;
+/// `folded`, `unfolded`: its minimum height with only the heading and with
+/// the bucket tree shown. The gap between the two thresholds keeps a drag
+/// from folding and unfolding in turn.
+fn split_step(collapsed: bool, height: i32, folded: i32, unfolded: i32) -> SplitStep {
+    if collapsed {
+        if height >= unfolded + UNFOLD_DRAG {
+            SplitStep::Unfold
+        } else if height > folded + SNAP_SLACK {
+            SplitStep::Snap
+        } else {
+            SplitStep::Keep
+        }
+    } else if height <= unfolded + FOLD_DRAG {
+        SplitStep::Fold
+    } else if height >= MIN_REMOTE_HEIGHT {
+        SplitStep::Remember(height)
+    } else {
+        SplitStep::Keep
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Measured in a headless session: heading 34 px, with the tree 93 px.
+    const FOLDED: i32 = 34;
+    const UNFOLDED: i32 = 93;
+
+    fn step(collapsed: bool, height: i32) -> SplitStep {
+        split_step(collapsed, height, FOLDED, UNFOLDED)
+    }
+
+    #[test]
+    fn folded_section_unfolds_only_on_a_real_pull() {
+        assert_eq!(step(true, FOLDED), SplitStep::Keep);
+        assert_eq!(step(true, FOLDED + SNAP_SLACK), SplitStep::Keep);
+        assert_eq!(step(true, FOLDED + SNAP_SLACK + 1), SplitStep::Snap);
+        assert_eq!(step(true, UNFOLDED + UNFOLD_DRAG - 1), SplitStep::Snap);
+        assert_eq!(step(true, UNFOLDED + UNFOLD_DRAG), SplitStep::Unfold);
+    }
+
+    #[test]
+    fn unfolded_section_remembers_its_height_and_folds_at_the_bottom() {
+        assert_eq!(step(false, 300), SplitStep::Remember(300));
+        assert_eq!(step(false, MIN_REMOTE_HEIGHT - 1), SplitStep::Keep);
+        assert_eq!(step(false, UNFOLDED + FOLD_DRAG), SplitStep::Fold);
+        // GTK clamps the divider to the minimum: folds.
+        assert_eq!(step(false, UNFOLDED), SplitStep::Fold);
+    }
+
+    #[test]
+    fn no_flapping_between_fold_and_unfold() {
+        // Every height that unfolds a folded section keeps it unfolded,
+        // and every height that folds an unfolded one keeps it folded.
+        for h in 0..600 {
+            if step(true, h) == SplitStep::Unfold {
+                assert_ne!(step(false, h), SplitStep::Fold, "{h}");
+            }
+            if step(false, h) == SplitStep::Fold {
+                assert_ne!(step(true, h), SplitStep::Unfold, "{h}");
+            }
+        }
+    }
 }

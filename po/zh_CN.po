@@ -600,6 +600,10 @@ msgstr "无法读取 {}：{}"
 msgid "Double-click a row to expand or collapse"
 msgstr "双击一行展开或折叠"
 
+#: crates/tudi-gui/src/remote.rs
+msgid "Show or hide the remote buckets"
+msgstr "显示或隐藏远程桶"
+
 #: crates/tudi-gui/src/remote.rs:1282
 msgid "Back"
 msgstr "返回"

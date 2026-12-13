@@ -13,7 +13,8 @@
 //!   `barexclude-tree N`, `forget N`, `rmbm N`, `copy`, `cut`, `paste`,
 //!   `selectall`, `menu ROW|none`, find bar `find TEXT`, `findnext`,
 //!   `findprev`, `findenter`, `findclose`, `winwidth PX`, `newfile NAME`,
-//!   `drop ROW|- PATHS [ctrl|shift]`, `droptree ROW PATHS [ctrl|shift]`. Prefix a command with `!` to run the next one after 50 ms.
+//!   `drop ROW|- PATHS [ctrl|shift]`, `droptree ROW PATHS [ctrl|shift]`.
+//!   Sidebar split: `remotesplit` (print), `remotedrag PX`, `remotetoggle`. Prefix a command with `!` to run the next one after 50 ms.
 //!   `shot FILE`, `quit`.
 
 // Script results go to stdout on purpose: they are read by test tooling.
@@ -233,6 +234,9 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
             // Input that asks for no frame: the watchdog must report a
             // frozen window (tests the frame-stall report).
             "fakeinput" => crate::watchdog::input_seen(),
+            "remotesplit" => println!("remotesplit: {}", b.dev_sidebar_split()),
+            "remotedrag" => b.dev_drag_split(arg.parse().unwrap_or(0)),
+            "remotetoggle" => b.dev_toggle_remote(),
             "dump" => dump(&b),
             "newtab" => {
                 b.new_tab(Path::new(arg), true);
