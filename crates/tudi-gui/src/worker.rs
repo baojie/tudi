@@ -144,6 +144,7 @@ pub enum WatchKey {
 pub struct Worker {
     jobs: async_channel::Sender<Job>,
     replies: async_channel::Sender<Reply>,
+    pool: Arc<Pool>,
 }
 
 impl Worker {
@@ -151,13 +152,30 @@ impl Worker {
     pub fn start() -> (Self, async_channel::Receiver<Reply>) {
         let (jobs, job_rx) = async_channel::unbounded::<Job>();
         let (replies, reply_rx) = async_channel::unbounded::<Reply>();
-        Pool::start(
+        let pool = Pool::start(
             job_rx,
             replies.clone(),
             Box::new(read_mountinfo),
             Box::new(run_job),
         );
-        (Self { jobs, replies }, reply_rx)
+        (
+            Self {
+                jobs,
+                replies,
+                pool,
+            },
+            reply_rx,
+        )
+    }
+
+    /// Queue lengths and the listing threads' jobs, for diagnostic dumps.
+    pub fn describe(&self) -> String {
+        format!(
+            "jobs queued {}, replies queued {}; {}",
+            self.jobs.len(),
+            self.replies.len(),
+            self.pool.describe()
+        )
     }
 
     pub fn send(&self, job: Job) {
@@ -428,6 +446,28 @@ impl Pool {
         for _ in 0..spawn {
             self.spawn_worker();
         }
+    }
+
+    fn describe(&self) -> String {
+        let st = self.state.lock().unwrap();
+        let mut s = format!("listing threads {} alive", st.alive);
+        let mut busy: Vec<_> = st.busy.values().collect();
+        busy.sort_by_key(|b| b.since);
+        for b in busy {
+            let what = match &b.target {
+                Some(t) => t.path().display().to_string(),
+                None => "sort".into(),
+            };
+            s.push_str(&format!(
+                "; busy {:.1}s on {what}{}",
+                b.since.elapsed().as_secs_f64(),
+                if b.stalled { " (stalled)" } else { "" }
+            ));
+        }
+        for (m, n) in &st.dead_mounts {
+            s.push_str(&format!("; {} not responding ({n} jobs out)", m.display()));
+        }
+        s
     }
 
     /// The dead mount holding `path`, if any.

@@ -93,8 +93,12 @@ cargo build --release -p tudi-gui && scripts/hang-check.sh
 ```
 
 If tudi stops responding, look for `~/.local/state/tudi/hang-*.log`: the
-watchdog writes one per stall over 3 s (`TUDI_HANG_SECS`), with all thread
-stacks.
+watchdog writes one per stall over 3 s (`TUDI_HANG_SECS`): when the main
+loop stops turning, or when a click or key press is not followed by a
+painted frame (the window is frozen on screen while tudi idles). Each has
+all thread stacks and every window's state. While it is still frozen,
+`pkill -USR1 -x tudi-gui` writes the same report on demand
+(`~/.local/state/tudi/dump-*.log`); do this before killing it.
 
 ## Things not to do
 

@@ -8,7 +8,7 @@
 //!   `wait MS`, `nav PATH`, `up`, `back`, `forward`, `select ROW`,
 //!   `type TEXT`, `hidden`, `sort name|size|mtime`, `rename NAME`,
 //!   `mkdir NAME`, `trash`, `expand ROW`, `collapse ROW`, `scroll FRACTION`,
-//!   `dump`, `open PATH` (counted visit), `treeselect ROW`, `bookmark`,
+//!   `dump`, `fakeinput`, `open PATH` (counted visit), `treeselect ROW`, `bookmark`,
 //!   `settings`, bar actions `bm N`, `freq N`, `pin N`, `barexclude N`,
 //!   `barexclude-tree N`, `forget N`, `rmbm N`, `copy`, `cut`, `paste`,
 //!   `selectall`, `menu ROW|none`, find bar `find TEXT`, `findnext`,
@@ -230,6 +230,9 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
                 let adj = b.tab().pane_scroll.vadjustment();
                 adj.set_value(f * (adj.upper() - adj.page_size()));
             }
+            // Input that asks for no frame: the watchdog must report a
+            // frozen window (tests the frame-stall report).
+            "fakeinput" => crate::watchdog::input_seen(),
             "dump" => dump(&b),
             "newtab" => {
                 b.new_tab(Path::new(arg), true);

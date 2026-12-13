@@ -18,6 +18,7 @@ mod bench;
 mod browser;
 mod crumbs;
 mod dev;
+mod diag;
 mod drop;
 mod find;
 mod format;
@@ -195,6 +196,7 @@ impl App {
         // was asked for.
         let restore_tabs = !path_given && self.browsers.borrow().is_empty();
         let b = Browser::new(app, &start, &state, shared.clone(), restore_tabs);
+        diag::attach(&b);
         shared.browsers.borrow_mut().push(Rc::downgrade(&b));
         let first = self.browsers.borrow().is_empty();
         self.browsers.borrow_mut().push(b.clone());

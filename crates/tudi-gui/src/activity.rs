@@ -81,6 +81,18 @@ impl Activity {
         }
     }
 
+    /// Every running task and how long it has run (for diagnostic dumps).
+    pub fn describe(&self, now: Instant) -> String {
+        let r = self.running.borrow();
+        if r.is_empty() {
+            return "none".into();
+        }
+        r.iter()
+            .map(|&(t, since)| format!("{t:?} {:.1}s", now.duration_since(since).as_secs_f64()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
     fn end_all(&self, task: Task) -> bool {
         let mut r = self.running.borrow_mut();
         let n = r.len();

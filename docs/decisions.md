@@ -688,3 +688,65 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   thumbnail threads are not supervised. The watchdog thread wakes every
   0.75 s; `gdb` must be installed for stacks, otherwise the report has the
   `/proc` part only.
+
+## ADR-038: The window asks for frames only when it has something to draw; the watchdog also catches a frozen window whose main loop turns
+
+- **Context.** tudi "froze" again on the maintainer's desktop
+  (2026-12-12 16:06, process up 1 day 18 h, three windows opened over
+  that time). Unlike ADR-037 nothing was blocked: every thread slept, the
+  main thread in `poll` of the top-level main loop, CPU 0.1 %, the
+  network mount answered, and the watchdog wrote nothing because the main
+  loop kept turning. The screen had been unlocked at 16:00:25 (the
+  journal shows the fingerprint prompt and the shell restarting its
+  desktop-icons process). Findings:
+  (1) The same picture was reproduced in a private headless gnome-shell,
+  intermittently (four runs in a row, then none in eleven), with the 0.2.0
+  build as well: the window mapped and not suspended, the new folder
+  listed (the title already showed it), the main loop idle in `poll`, and
+  exactly one frame ever painted (frame counter 0): GTK's frame clock
+  waited for a frame callback from the compositor that never came, so
+  nothing was drawn again. On the desktop, Chromium logs "The server has
+  buggy presentation feedback" hundreds of times a day (journal from
+  2026-12-04 on); mutter 50.1-0ubuntu2.5, the NVIDIA 595.112 driver and
+  Mesa 26.2 were installed on 2026-12-06. The missing frame callbacks are
+  the compositor's; tudi cannot make it send them.
+  (2) Every tab added a tick callback to its list view that never
+  returned `Break` (it forwarded rows bound in the frame to the metadata
+  fetcher). A tick callback keeps the frame clock running, so every
+  window asked the compositor for a frame at the refresh rate forever:
+  64 main-thread wake-ups a second while idle (measured on the desktop),
+  and an idle window that was always exposed to a lost frame callback.
+  A frozen window at 0.1 % CPU, below that idle cost, is a frame clock
+  that stopped ticking. The `TUDI_BENCH=open` scenario relied on these
+  endless frames to see the list settle.
+  (3) The watchdog only measured the main loop, so a window that stops
+  painting while the loop turns was invisible to it, and the in-process
+  `gdb` stacks (which work under Yama) were never taken.
+- **Decision.** No tick callback runs while the list is still: the first
+  row bind that queues an entry with unread details schedules one idle
+  (after the frame) that forwards the queue (`pane::WantedQueue`,
+  `Browser::schedule_prioritize`, now per tab). The watchdog gains a
+  second detector: every key press, button press, touch or scroll on a
+  browser window asks its frame clock for a paint (no redraw when nothing
+  changed) and marks the time; a painted frame (`after-paint`), an
+  unmapped window or a `SUSPENDED` toplevel clears it; input not followed
+  by a frame within the limit writes a `hang-*.log` ("no frame painted
+  … after input"). Reports now also hold the windows' state, asked from
+  the main loop with a 2 s limit (`diag.rs`): each toplevel's visibility,
+  activity, toplevel state, size, scale and frame counter; per browser
+  window the frames painted, last paint and last input, open dialog,
+  tabs with folder and generation, running tasks, the listing pool's
+  queues and busy jobs, and the last 24 surface events (realized, mapped,
+  toplevel state changes with times). `kill -USR1 <tudi-gui pid>` writes
+  the same report on demand as `dump-*.log`: the handler only sets a flag
+  that the watchdog thread polls every 250 ms.
+- **Consequences.** An idle window costs no frames; the 60 Hz wake-ups
+  are gone. If the compositor still stops sending frame callbacks, the
+  next click writes a report with the surface history and stacks instead
+  of leaving nothing, and the maintainer (or the CEO agent) can take a
+  dump while the window is frozen without killing it. Detection needs
+  input: a window frozen while nobody touches it is not reported, and
+  input that never reaches tudi (a compositor grab) is visible only in a
+  dump ("last input … ago"). Each input event asks for one frame, which
+  costs nothing when nothing changed. `TUDI_HANG_SECS=0` turns both
+  detectors off; the `SIGUSR1` dump stays.

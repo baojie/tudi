@@ -2103,6 +2103,7 @@ dependencies = [
  "gstreamer-video",
  "gtk4",
  "libadwaita",
+ "libc",
  "pulldown-cmark",
  "rustix",
  "serde",
