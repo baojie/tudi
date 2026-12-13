@@ -5,6 +5,12 @@ list of changes is in [`CHANGELOG.md`](../CHANGELOG.md). Screenshots are
 made with `scripts/screenshots.py` from a demo home folder in a sandbox,
 so they show no real files.
 
+## 0.2.2 — 2026-12-12
+
+- tudi draws with GTK's OpenGL renderer by default: the Vulkan renderer
+  could hang waiting on the GPU (AMD Radeon). Set `GSK_RENDERER` to choose
+  another.
+
 ## 0.2.1 — 2026-12-12
 
 Fixes for a window that froze on screen while tudi was idle.

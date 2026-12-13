@@ -117,6 +117,11 @@ P4 median 115–123 ms. The 0.2.0 build measures P3 53–57 ms under the same
 conditions, so the change is not the cause; P3 is over its budget on this
 machine now and needs a separate look.
 
+0.2.2 switched the default renderer to ngl (ADR-039). Headless, load
+1.4, 10 runs each, two rounds: P3 ngl 76–82 ms vs Vulkan 66–70 ms; P4 ngl
+136–146 ms vs Vulkan 122–136 ms; startup ngl 459–682 ms vs Vulkan
+599–837 ms. P3 was already over budget with Vulkan in this session.
+
 The scripted session found that replacing all items made GTK recreate its
 ~200 cached row widgets on every re-sort; items are now positions and the
 widgets are reused (`docs/design/ui.md`).

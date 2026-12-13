@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 — 2026-12-12
+
+- Fix: tudi could freeze for good inside GTK's Vulkan renderer, waiting on
+  the GPU (seen with an AMD Radeon and Mesa's radv driver). tudi now draws
+  with GTK's OpenGL renderer (`ngl`) unless `GSK_RENDERER` is set; programs
+  it starts do not inherit this choice.
+- Hang reports and `SIGUSR1` dumps name each window's renderer.
+
 ## 0.2.1 — 2026-12-12
 
 - Fix: an idle window asked the compositor for a frame at the screen's
