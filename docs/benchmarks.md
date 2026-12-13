@@ -111,6 +111,12 @@ P1a, P3, P4 in a headless gnome-shell (`scripts/headless.sh`).
 | P5, P6 in tudi itself | not yet measured | open |
 | No main-thread stall > 16 ms (scripted session) | not met yet: stalls on large re-sorts and jumps; runs so far were under unrelated load (≥ 9) | open |
 
+Re-run for 0.2.1 (2026-12-12, headless, default renderer = Vulkan on the
+NVIDIA 595.112 driver, load average 2.7): P3 median 54–55 ms (10 runs ×2),
+P4 median 115–123 ms. The 0.2.0 build measures P3 53–57 ms under the same
+conditions, so the change is not the cause; P3 is over its budget on this
+machine now and needs a separate look.
+
 The scripted session found that replacing all items made GTK recreate its
 ~200 cached row widgets on every re-sort; items are now positions and the
 widgets are reused (`docs/design/ui.md`).

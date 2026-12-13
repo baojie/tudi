@@ -5,6 +5,14 @@ list of changes is in [`CHANGELOG.md`](../CHANGELOG.md). Screenshots are
 made with `scripts/screenshots.py` from a demo home folder in a sandbox,
 so they show no real files.
 
+## 0.2.1 — 2026-12-12
+
+Fixes for a window that froze on screen while tudi was idle.
+
+- An idle window no longer asks the compositor for 60 frames a second.
+- The watchdog reports a window that stops painting, with each window's
+  state; `pkill -USR1 -x tudi-gui` writes the same report on demand.
+
 ## 0.2.0 — 2026-12-09
 
 Remote buckets in the sidebar, undo, a preview pane, and no more freezes

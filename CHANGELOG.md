@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.1 — 2026-12-12
+
+- Fix: an idle window asked the compositor for a frame at the screen's
+  refresh rate forever (a tick callback per tab that never stopped): about
+  64 wake-ups a second doing nothing, and a window always waiting on the
+  compositor. When the compositor stops sending frame callbacks (seen
+  intermittently with GNOME 50 and the NVIDIA 595 driver), GTK stops
+  drawing and the window looks frozen while tudi itself is idle. An idle
+  window now asks for no frames.
+- The hang watchdog also reports a window that stops painting while the
+  main loop turns (a click or key press not followed by a frame within
+  3 s), and every report now includes each window's state: visibility,
+  toplevel state, frames painted, last input, recent surface events,
+  tabs, running tasks and listing threads.
+- `kill -USR1` on `tudi-gui` writes the same report on demand
+  (`~/.local/state/tudi/dump-*.log`), to collect evidence from a frozen
+  window before restarting it.
+- Fix: a folder on a dead network mount opened while two others were
+  still stuck said "Reading folder…" for 5 s longer than needed; it is now
+  reported as not responding together with the first.
+
 ## 0.2.0 — 2026-12-09
 
 - Fix: a dead network mount (an `sshfs` whose server is gone) froze
