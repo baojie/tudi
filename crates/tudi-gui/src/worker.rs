@@ -400,6 +400,22 @@ impl Pool {
                     b.dead_mount = Some(m);
                 }
             }
+            // Other jobs already waiting on a mount just found dead wait on
+            // the same server: report them now, not 5 s after each began.
+            if !newly_dead.is_empty() {
+                let mut more = Vec::new();
+                for b in st.busy.values_mut() {
+                    let Some(target) = b.target.as_ref().filter(|_| b.dead_mount.is_none()) else {
+                        continue;
+                    };
+                    if let Some(m) = newly_dead.iter().find(|m| target.path().starts_with(m)) {
+                        reports.push(target.not_responding(m));
+                        b.dead_mount = Some(m.clone());
+                        more.push(m.clone());
+                    }
+                }
+                newly_dead.extend(more);
+            }
             for m in newly_dead {
                 *st.dead_mounts.entry(m).or_default() += 1;
             }
@@ -750,6 +766,32 @@ mod tests {
             next(&rx, Duration::from_secs(1)),
             (5, std::io::ErrorKind::Other)
         );
+    }
+
+    #[test]
+    fn a_later_listing_on_a_dead_mount_is_reported_with_the_first() {
+        let (jobs, rx, release, _pool) = hanging_pool();
+        jobs.send_blocking(pane("/dead/a", 1)).unwrap();
+        jobs.send_blocking(pane("/dead/b", 2)).unwrap();
+        // Waits for a stand-in, starts before the mount is known dead.
+        std::thread::sleep(Duration::from_millis(1000));
+        jobs.send_blocking(pane("/dead/c", 3)).unwrap();
+        let start = Instant::now();
+        let mut stuck: Vec<_> = (0..3)
+            .map(|_| next(&rx, NOT_RESPONDING + Duration::from_secs(1)))
+            .collect();
+        stuck.sort();
+        assert_eq!(stuck.iter().map(|r| r.0).collect::<Vec<_>>(), [1, 2, 3]);
+        // All within one supervisor round of the first report, not 5 s
+        // after the third began.
+        assert!(
+            start.elapsed() < NOT_RESPONDING,
+            "reported after {:?}",
+            start.elapsed()
+        );
+        for _ in 0..3 {
+            release.send(()).unwrap();
+        }
     }
 
     #[test]
