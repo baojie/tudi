@@ -24,6 +24,8 @@ Code: `crates/tudi-gui/src/`. Plan: `docs/PLAN.md` §5.3, §5.7.
 | `activity.rs` | background tasks named in the status bar, with a spinner |
 | `format.rs` | sizes, dates, icons from file names |
 | `dev.rs` | `TUDI_DEV_SCREENSHOT` and `TUDI_DEV_SCRIPT` test hooks |
+| `watchdog.rs` | hang reports: main loop silent, or input not followed by a frame; `SIGUSR1` dump (ADR-037, ADR-038) |
+| `diag.rs` | per-window probe (frames, input, surface events) and the window/tab/worker state in reports |
 
 ## Threads and data flow
 
@@ -51,7 +53,10 @@ Code: `crates/tudi-gui/src/`. Plan: `docs/PLAN.md` §5.3, §5.7.
   per entry; a batch refills only those widgets, so no `items-changed` is
   emitted and the selection is untouched.
 - Rows bound while their metadata is pending are pushed to the fetcher's
-  priority queue once per frame: what is on screen is `stat`ed first.
+  priority queue: the first such bind schedules one idle, which runs after
+  the frame and forwards everything bound in it, so what is on screen is
+  `stat`ed first. No tick callback runs while the list is still: an idle
+  window asks the compositor for no frames (ADR-038).
 - Re-sorting after metadata (by size or time, or resolved `DT_UNKNOWN`) is
   requested once, when the metadata is complete.
 - Type-ahead scans at most 4,096 rows per main-loop turn and continues in

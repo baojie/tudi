@@ -283,6 +283,20 @@ fn dump(b: &Browser) {
         .map(|&e| String::from_utf8_lossy(d.name(e)).into_owned())
         .collect();
     println!("list ({}): {}", d.order.len(), names.join(" | "));
+    // Details still unread: in all, and in the rows on screen (the ones
+    // the fetcher is asked to read first).
+    let pending =
+        |e: &u32| d.metas.get(*e as usize).status == tudi_core::listing::meta::MetaStatus::Pending;
+    let adj = tab.pane_scroll.vadjustment();
+    let n = d.order.len();
+    let first = ((adj.value() / adj.upper().max(1.0)) * n as f64) as usize;
+    let shown = &d.order[first.min(n)..(first + 20).min(n)];
+    println!(
+        "details pending: {} of {n}; on screen {} of {}",
+        d.order.iter().filter(|e| pending(e)).count(),
+        shown.iter().filter(|e| pending(e)).count(),
+        shown.len()
+    );
     drop(d);
     let sel: Vec<String> = b
         .selected_paths()

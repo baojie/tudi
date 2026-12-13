@@ -816,19 +816,6 @@ impl Browser {
                 b.with_tab(&t, |b| b.activate_entry(pos));
             }
         });
-        // Bound rows push pending entries into `wanted`; forward them to
-        // the fetcher after each frame's binds.
-        let (w, t) = (Rc::downgrade(self), Rc::downgrade(&tab));
-        tab.pane_view
-            .add_tick_callback(move |_, _| match (w.upgrade(), t.upgrade()) {
-                (Some(b), Some(t)) => {
-                    if !t.wanted.borrow().is_empty() {
-                        b.with_tab(&t, |b| b.schedule_prioritize());
-                    }
-                    glib::ControlFlow::Continue
-                }
-                _ => glib::ControlFlow::Break,
-            });
         self.update_sort_buttons();
     }
 
@@ -1553,16 +1540,20 @@ impl Browser {
         }
     }
 
-    fn schedule_prioritize(self: &Rc<Self>) {
-        if self.tab().wanted_scheduled.replace(true) {
+    /// Bound rows queued entries in `tab.wanted`: forward them to the
+    /// metadata fetcher once, after this frame's binds (an idle runs after
+    /// the frame). Called by the first bind that queues one; nothing runs
+    /// per frame while the list is still (ADR-038).
+    pub(crate) fn schedule_prioritize(&self, tab: &Rc<Tab>) {
+        if tab.wanted_scheduled.replace(true) {
             return;
         }
-        let w = Rc::downgrade(self);
+        let t = Rc::downgrade(tab);
         glib::idle_add_local_once(move || {
-            let Some(b) = w.upgrade() else { return };
-            b.tab().wanted_scheduled.set(false);
-            let wanted = std::mem::take(&mut *b.tab().wanted.borrow_mut());
-            if let Some(f) = &*b.tab().fetcher.borrow() {
+            let Some(t) = t.upgrade() else { return };
+            t.wanted_scheduled.set(false);
+            let wanted = std::mem::take(&mut *t.wanted.borrow_mut());
+            if let Some(f) = &*t.fetcher.borrow() {
                 f.prioritize(&wanted);
             }
         });

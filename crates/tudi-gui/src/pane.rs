@@ -535,6 +535,13 @@ pub fn hidden_opacity(name: &[u8]) -> f64 {
 /// visible rows, fetched first.
 pub type Wanted = std::rc::Rc<RefCell<Vec<u32>>>;
 
+/// Where bound rows queue entries whose details are still pending, and
+/// what to call when the queue stops being empty.
+pub struct WantedQueue {
+    pub items: Wanted,
+    pub kick: Rc<dyn Fn()>,
+}
+
 /// Build the details `ListView`.
 /// Right-click handler: the row position (or `None` for empty space), the
 /// widget clicked, and the click coordinates in it.
@@ -546,7 +553,7 @@ pub type RowDropFn = Rc<dyn Fn(u32, Vec<std::path::PathBuf>, gtk::gdk::ModifierT
 pub fn build_view(
     model: &PaneModel,
     selection: &gtk::MultiSelection,
-    wanted: &Wanted,
+    wanted: WantedQueue,
     columns: &Rc<Columns>,
     hidden: &Hidden,
     on_menu: MenuFn,
@@ -582,12 +589,7 @@ pub fn build_view(
             r.set(w);
         });
     });
-    let (m, w, cols, hid) = (
-        model.clone(),
-        wanted.clone(),
-        columns.clone(),
-        hidden.clone(),
-    );
+    let (m, w, cols, hid) = (model.clone(), wanted.items, columns.clone(), hidden.clone());
     factory.connect_bind(move |_, item| {
         let item = item.downcast_ref::<gtk::ListItem>().unwrap();
         let row = item.child().and_downcast::<gtk::Box>().unwrap();
@@ -607,7 +609,14 @@ pub fn build_view(
             if let Some(&entry) = d.order.get(pos as usize)
                 && d.metas.get(entry as usize).status == MetaStatus::Pending
             {
-                w.borrow_mut().push(entry);
+                let first = {
+                    let mut w = w.borrow_mut();
+                    w.push(entry);
+                    w.len() == 1
+                };
+                if first {
+                    (wanted.kick)();
+                }
             }
         }
         m.imp().bound.borrow_mut().insert(pos, row.downgrade());

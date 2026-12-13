@@ -121,6 +121,18 @@ pub fn attach(b: &Rc<Browser>, reopen: Rc<dyn Fn()>) {
             }
         });
     };
+    // A scenario checks its state at each painted frame, and some states
+    // settle without a redraw: keep frames coming while one runs (an idle
+    // window paints nothing, ADR-038).
+    if BENCH.with(|b| b.borrow().is_some()) {
+        b.window.add_tick_callback(|_, _| {
+            if BENCH.with(|b| b.borrow().is_some()) {
+                glib::ControlFlow::Continue
+            } else {
+                glib::ControlFlow::Break
+            }
+        });
+    }
     // `present()` may already have realized the window.
     if b.window.is_realized() {
         hook(&b.window);

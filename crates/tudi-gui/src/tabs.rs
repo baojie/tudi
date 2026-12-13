@@ -124,9 +124,24 @@ impl Tab {
                 b.activate_tab(&t);
                 b.drop_on_pane(Some(pos), files, mods)
             });
+            let (bw, tw) = (b.clone(), me.clone());
+            let kick: Rc<dyn Fn()> = Rc::new(move || {
+                if let (Some(b), Some(t)) = (bw.upgrade(), tw.upgrade()) {
+                    b.schedule_prioritize(&t);
+                }
+            });
             let hidden = pane::Hidden::default();
             let pane_view = pane::build_view(
-                &pane, &pane_sel, &wanted, columns, &hidden, on_menu, on_drop,
+                &pane,
+                &pane_sel,
+                pane::WantedQueue {
+                    items: wanted.clone(),
+                    kick,
+                },
+                columns,
+                &hidden,
+                on_menu,
+                on_drop,
             );
             let header = pane::build_header(&pane, columns, &hidden);
             let (col_header, sort_buttons) = (header.widget.clone(), header.buttons.clone());
