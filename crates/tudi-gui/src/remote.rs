@@ -2297,7 +2297,9 @@ impl RemoteSection {
 
     fn open_path(&self, path: &Path) {
         let uri = gio::File::for_path(path).uri();
-        if let Err(e) = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>) {
+        let ctx = gio::AppLaunchContext::new();
+        crate::renderer::clean_context(&ctx);
+        if let Err(e) = gio::AppInfo::launch_default_for_uri(&uri, Some(&ctx)) {
             self.set_status(&fill(&tr("Could not open {}: {}"), &[&path.display(), &e]));
         }
     }

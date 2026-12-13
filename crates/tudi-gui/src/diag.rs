@@ -184,6 +184,9 @@ fn describe_window(w: &gtk::Window) -> String {
             s.push_str(&format!(" state {:?}", top.state()));
         }
     }
+    if let Some(r) = gtk::prelude::NativeExt::renderer(w) {
+        s.push_str(&format!("; renderer {}", r.type_().name()));
+    }
     if let Some(clock) = w.frame_clock() {
         s.push_str(&format!(
             "; frame clock: frame {} fps {:.1}",
@@ -202,6 +205,10 @@ fn describe_window(w: &gtk::Window) -> String {
 pub fn app_state() -> String {
     let now = Instant::now();
     let mut s = String::new();
+    s.push_str(&format!(
+        "GSK_RENDERER={}\n",
+        std::env::var("GSK_RENDERER").unwrap_or_default()
+    ));
     s.push_str("toplevels:\n");
     for w in gtk::Window::list_toplevels() {
         if let Ok(w) = w.downcast::<gtk::Window>() {

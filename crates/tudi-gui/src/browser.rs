@@ -2055,6 +2055,7 @@ pub(crate) fn fmt_count(n: u64) -> String {
 pub(crate) fn open_default(path: &Path, window: &adw::ApplicationWindow) {
     let uri = gio::File::for_path(path).uri();
     let ctx = gtk::prelude::WidgetExt::display(window).app_launch_context();
+    crate::renderer::clean_context(&ctx);
     glib::spawn_future_local(async move {
         if let Err(e) = gio::AppInfo::launch_default_for_uri_future(&uri, Some(&ctx)).await {
             tracing::warn!("cannot open {uri}: {e}");

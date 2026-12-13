@@ -65,6 +65,7 @@ impl Browser {
                 (p.program.clone(), p.args.clone())
             };
             let mut cmd = Command::new(&program);
+            crate::renderer::clean_command(&mut cmd);
             cmd.args(&args).current_dir(&p.cwd).stdin(Stdio::null());
             let background = l.mode == RunMode::Background && !l.is_desktop_file();
             let log = log_path(&l.label());

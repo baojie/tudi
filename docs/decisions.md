@@ -750,3 +750,31 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   dump ("last input … ago"). Each input event asks for one frame, which
   costs nothing when nothing changed. `TUDI_HANG_SECS=0` turns both
   detectors off; the `SIGUSR1` dump stays.
+
+## ADR-039: Draw with GTK's OpenGL renderer (`ngl`) by default, not Vulkan
+
+- **Context.** tudi on the second machine (AMD Radeon iGPU driving
+  the display through Mesa's radv, plus an NVIDIA GPU; GTK 4.22.4, Mesa
+  26.0.8) froze on 2026-12-12 after two days up. `gdb` showed the main
+  thread blocked in `gsk_renderer_render` → `libvulkan_radeon` →
+  `drmSyncobjTimelineWait`: GTK's Vulkan renderer, GTK 4.22's default,
+  waited for a GPU timeline semaphore that never signalled. It was a
+  build from 2026-11-19, older than the watchdog (ADR-037), so nothing
+  was reported. A restart with `GSK_RENDERER=ngl` was the workaround. The
+  freeze on puti the same day (ADR-038) looked different, with the main
+  thread idle in `poll`, but it also ran the Vulkan renderer (on NVIDIA),
+  and its stall was GTK waiting on frame presentation.
+- **Decision.** At the start of `main`, before any thread exists, tudi
+  sets `GSK_RENDERER=ngl` unless the user set the variable
+  (`renderer.rs`); GTK reads it when each window is realized. Programs
+  tudi starts (external commands, launchers, default applications through
+  GIO) get the environment without tudi's choice, so other GTK apps keep
+  their own default. Dumps and hang reports name the renderer of each
+  window.
+- **Consequences.** In the headless session ngl starts faster (startup
+  459–682 ms vs 599–837 ms) and opens folders about the same or a little
+  slower (10k entries: median 76–82 ms vs 66–70 ms; 100k: 136–146 ms vs
+  122–136 ms; noisy, load 1.4). A user can still pick any renderer with
+  `GSK_RENDERER`. If the GL driver path hangs instead, the watchdog now
+  reports it with stacks (main loop silent). Whether this also prevents
+  the puti freeze is not known; ADR-038's frame-stall reports will tell.

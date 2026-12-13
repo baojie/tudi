@@ -328,7 +328,8 @@ impl Browser {
         // PATH lookup and fork/exec happen off the main thread; the thread
         // then waits for the child so it does not linger as a zombie.
         std::thread::spawn(move || {
-            let child = std::process::Command::new(&program)
+            let mut cmd = std::process::Command::new(&program);
+            let child = crate::renderer::clean_command(&mut cmd)
                 .args(&args)
                 .current_dir(&dir)
                 .spawn();

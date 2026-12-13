@@ -33,6 +33,7 @@ mod pane;
 mod preview;
 mod properties;
 mod remote;
+mod renderer;
 mod search;
 mod settings;
 mod shared;
@@ -348,6 +349,7 @@ impl App {
 }
 
 fn main() -> glib::ExitCode {
+    renderer::choose();
     bench::START.get_or_init(std::time::Instant::now);
     bench::init();
     tracing_subscriber::fmt()
