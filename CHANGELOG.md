@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 — 2026-12-12
 
 - The remote buckets section of the sidebar starts folded to its heading;
   click the heading or drag the divider up to unfold it. The divider

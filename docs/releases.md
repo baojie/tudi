@@ -5,6 +5,13 @@ list of changes is in [`CHANGELOG.md`](../CHANGELOG.md). Screenshots are
 made with `scripts/screenshots.py` from a demo home folder in a sandbox,
 so they show no real files.
 
+## 0.2.3 — 2026-12-12
+
+- The remote buckets section of the sidebar starts folded to its
+  heading; click it or drag the divider up to open it. The divider
+  between local files and remote buckets is easier to grab, and its
+  position is remembered.
+
 ## 0.2.2 — 2026-12-12
 
 - tudi draws with GTK's OpenGL renderer by default: the Vulkan renderer
