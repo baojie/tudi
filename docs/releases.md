@@ -5,6 +5,13 @@ list of changes is in [`CHANGELOG.md`](../CHANGELOG.md). Screenshots are
 made with `scripts/screenshots.py` from a demo home folder in a sandbox,
 so they show no real files.
 
+## 0.2.4 — 2026-12-13
+
+- A window that stops drawing while tudi keeps working (the compositor
+  never lets it draw the next frame) recovers by itself: about 3 s after
+  a click or key press that drew nothing, tudi hides the window and
+  shows it again. A hang report is still written each time.
+
 ## 0.2.3 — 2026-12-12
 
 - The remote buckets section of the sidebar starts folded to its

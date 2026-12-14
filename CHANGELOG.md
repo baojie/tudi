@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.4 — 2026-12-13
 
 - Fix: a window could stay frozen on screen for good while tudi kept
   working underneath (clicks and keys were handled, nothing was drawn):
