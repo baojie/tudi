@@ -24,9 +24,9 @@ Code: `crates/tudi-gui/src/`. Plan: `docs/PLAN.md` §5.3, §5.7.
 | `activity.rs` | background tasks named in the status bar, with a spinner |
 | `format.rs` | sizes, dates, icons from file names |
 | `dev.rs` | `TUDI_DEV_SCREENSHOT` and `TUDI_DEV_SCRIPT` test hooks |
-| `watchdog.rs` | hang reports: main loop silent, or input not followed by a frame; `SIGUSR1` dump (ADR-037, ADR-038) |
+| `watchdog.rs` | hang reports: main loop silent, or input not followed by a frame (then the frozen window is hidden and shown again); `SIGUSR1` dump (ADR-037, ADR-038, ADR-041) |
 | `renderer.rs` | default GSK renderer `ngl` unless `GSK_RENDERER` is set; children do not inherit it (ADR-039) |
-| `diag.rs` | per-window probe (frames, input, surface events) and the window/tab/worker state in reports |
+| `diag.rs` | per-window probe (frames, input, surface events), the window/tab/worker state in reports, and the remap of a frozen window (ADR-041) |
 
 ## Threads and data flow
 

@@ -811,3 +811,40 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   minimum height is measured only once it has been shown; before that a
   60 px guess is used (59 px measured at 100% zoom), so at other zooms
   the very first drag-unfold threshold can be a few pixels off.
+
+## ADR-041: A window frozen on screen is hidden and shown again
+
+- **Context.** tudi froze on puti again on 2026-12-13 (0.2.3, ngl
+  renderer, Wayland, GNOME 50 with four monitors on Intel + NVIDIA). The
+  ADR-038 detector wrote two reports: every thread idle, the main loop in
+  `poll`, the window mapped, maximized, focused and not suspended, and its
+  frame clock stopped at frame 180 for good. tudi still handled every
+  click and key (the user navigated to another folder blind; the title
+  changed) but nothing was drawn. GTK 4.22's Wayland backend freezes a
+  surface's updates after each frame until the compositor's
+  `wl_surface.frame` callback arrives (`awaiting_frame_frozen`), with no
+  timeout; only the callback or unmapping the surface ends the wait, and
+  GTK has no public call to end it. A second window opened in the same
+  process, on another monitor, painted normally, so the compositor withheld
+  callbacks for one surface. The window had recovered once by itself, when
+  it was unmaximized and maximized again (the compositor repainted it).
+  `GDK_DEBUG=no-vsync` also removes the wait, but it unthrottles the frame
+  clock (100 % CPU during any animation).
+- **Decision.** When the watchdog's frame detector fires (input not
+  followed by a frame within `TUDI_HANG_SECS`), it writes the report as
+  before and then, from the main loop, hides and presents again each
+  browser window that is mapped, not suspended or minimized, and has had
+  input after its last painted frame (`diag::remap_frozen`). The report
+  gets a `== recovery` section; the window's surface events show
+  `remapped`. One recovery per stall, and a new stall needs new input,
+  so a compositor that never draws the window costs at most one flash
+  per click, never a loop.
+- **Consequences.** A frozen window comes back after about 3 s (the
+  detector's limit) with a brief flash, keeping its tabs, size and
+  maximized state; the compositor may place it on another monitor. The
+  cause, the compositor withholding frame callbacks, is not fixed; each
+  recovery leaves a `hang-*.log` so how often it happens stays visible.
+  Tested in the headless shell by recording input without asking for a
+  frame (`fakeinput`): report, recovery, then a painted frame. A real
+  lost callback has not been reproduced on demand. `TUDI_HANG_SECS=0`
+  turns the recovery off along with the detector.

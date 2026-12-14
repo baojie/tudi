@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fix: a window could stay frozen on screen for good while tudi kept
+  working underneath (clicks and keys were handled, nothing was drawn):
+  GTK waits for the compositor's go-ahead before drawing the next frame,
+  and GNOME sometimes never sends it for one window. When a click or key
+  press is not followed by a frame within 3 s, tudi now writes the hang
+  report as before and then hides the window and shows it again, which
+  makes it draw. Tabs, size and maximized state are kept.
+
 ## 0.2.3 — 2026-12-12
 
 - The remote buckets section of the sidebar starts folded to its heading;

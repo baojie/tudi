@@ -8,7 +8,8 @@
 //!   `wait MS`, `nav PATH`, `up`, `back`, `forward`, `select ROW`,
 //!   `type TEXT`, `hidden`, `sort name|size|mtime`, `rename NAME`,
 //!   `mkdir NAME`, `trash`, `expand ROW`, `collapse ROW`, `scroll FRACTION`,
-//!   `dump`, `fakeinput`, `open PATH` (counted visit), `treeselect ROW`, `bookmark`,
+//!   `dump`, `fakeinput`, `remap` (hide and show the window again),
+//!   `appstate` (the windows as in a hang report), `open PATH` (counted visit), `treeselect ROW`, `bookmark`,
 //!   `settings`, bar actions `bm N`, `freq N`, `pin N`, `barexclude N`,
 //!   `barexclude-tree N`, `forget N`, `rmbm N`, `copy`, `cut`, `paste`,
 //!   `selectall`, `menu ROW|none`, find bar `find TEXT`, `findnext`,
@@ -233,7 +234,11 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
             }
             // Input that asks for no frame: the watchdog must report a
             // frozen window (tests the frame-stall report).
-            "fakeinput" => crate::watchdog::input_seen(),
+            // Input that asks for no frame: an idle window then looks
+            // frozen to the watchdog.
+            "fakeinput" => crate::diag::dev_input(&b),
+            "remap" => crate::diag::remap_now(&b),
+            "appstate" => print!("{}", crate::diag::app_state()),
             "remotesplit" => println!("remotesplit: {}", b.dev_sidebar_split()),
             "remotedrag" => b.dev_drag_split(arg.parse().unwrap_or(0)),
             "remotetoggle" => b.dev_toggle_remote(),

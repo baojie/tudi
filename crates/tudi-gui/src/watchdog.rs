@@ -12,7 +12,8 @@
 //!   frame ([`crate::diag`]); when no frame follows within the limit, the
 //!   window is frozen on screen although tudi is idle (the frame clock
 //!   waits for the compositor). The heartbeat alone cannot see this
-//!   (ADR-038).
+//!   (ADR-038). Once the windows are described in the report, such a
+//!   window is hidden and shown again, which ends the wait (ADR-041).
 //!
 //! A report is `$XDG_STATE_HOME/tudi/hang-YYYYMMDD-HHMMSS.log`: per
 //! thread the name, state, kernel wait channel and current system call
@@ -287,6 +288,9 @@ fn report(dir: &Path, kind: Kind, main_tid: i32, silent: Duration) -> std::io::R
         app_state()
     };
     out.write_all(state.as_bytes())?;
+    if kind == Kind::Frames {
+        writeln!(out, "\n== recovery\n{}", remap_frozen())?;
+    }
     writeln!(out, "\n== gdb: thread apply all bt")?;
     out.flush()?;
     drop(out);
@@ -311,6 +315,20 @@ fn app_state() -> String {
         Err(_) => format!(
             "(the main loop did not answer within {STATE_TIMEOUT:?}: it is busy or blocked)\n"
         ),
+    }
+}
+
+/// Asks the main loop to hide and show again the windows frozen on
+/// screen; says what was done.
+fn remap_frozen() -> String {
+    let (tx, rx) = std::sync::mpsc::channel();
+    glib::MainContext::default().invoke(move || {
+        let _ = tx.send(crate::diag::remap_frozen());
+    });
+    match rx.recv_timeout(STATE_TIMEOUT) {
+        Ok(0) => "no window to recover (none mapped with input after its last frame)".into(),
+        Ok(n) => format!("hid and showed {n} frozen window(s) again"),
+        Err(_) => format!("(the main loop did not answer within {STATE_TIMEOUT:?})"),
     }
 }
 

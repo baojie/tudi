@@ -7,7 +7,8 @@
 //! such as `SUSPENDED` while the screen is locked). Each key press, button
 //! press, touch or scroll asks the frame clock for a frame and tells the
 //! watchdog; a frame that never comes is a window frozen on screen while
-//! the main loop still turns.
+//! the main loop still turns. [`remap_frozen`] then hides such a window
+//! and shows it again, which ends GTK's wait for the compositor (ADR-041).
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -148,6 +149,85 @@ fn watch_surface(probe: &Rc<Probe>, window: &adw::ApplicationWindow) {
     }
 }
 
+/// Whether a window waits for a frame the compositor never asked for:
+/// input came after its last painted frame, and it is on screen (mapped,
+/// not suspended or minimized, which legitimately paint nothing).
+fn frozen(
+    last_input: Option<Instant>,
+    last_paint: Option<Instant>,
+    mapped: bool,
+    state: gdk::ToplevelState,
+) -> bool {
+    let Some(input) = last_input else {
+        return false;
+    };
+    mapped
+        && !state.intersects(gdk::ToplevelState::SUSPENDED | gdk::ToplevelState::MINIMIZED)
+        && last_paint.is_none_or(|p| p < input)
+}
+
+/// Hides and shows again every browser window that is frozen on screen,
+/// and returns how many. On Wayland GTK paints a frame only after the
+/// compositor's frame callback for the previous one; when that never
+/// arrives (seen with mutter on puti, ADR-038/041) the window stays frozen
+/// for good, and hiding the surface is the one public way to end the wait.
+/// The window comes back with its size, maximized state, tabs and focus;
+/// the compositor may put it on another monitor. Main thread only.
+pub fn remap_frozen() -> usize {
+    let probes: Vec<Rc<Probe>> = PROBES.with(|p| p.borrow().clone());
+    let mut n = 0;
+    for p in probes {
+        let Some(b) = p.browser.upgrade() else {
+            continue;
+        };
+        let w = &b.window;
+        let state = w
+            .surface()
+            .and_then(|s| s.downcast::<gdk::Toplevel>().ok())
+            .map(|t| t.state())
+            .unwrap_or(gdk::ToplevelState::empty());
+        let input = p.last_input.get().map(|(t, _)| t);
+        if !frozen(input, p.last_paint.get(), w.is_mapped(), state) {
+            continue;
+        }
+        remap(&p, w);
+        n += 1;
+    }
+    n
+}
+
+fn remap(p: &Probe, w: &adw::ApplicationWindow) {
+    tracing::warn!("window frozen on screen (no frame after input): hiding and showing it again");
+    p.event("remapped: no frame after input".into());
+    w.set_visible(false);
+    w.present();
+}
+
+fn probe_of(b: &Rc<Browser>) -> Option<Rc<Probe>> {
+    PROBES.with(|p| {
+        p.borrow()
+            .iter()
+            .find(|p| p.browser.upgrade().is_some_and(|x| Rc::ptr_eq(&x, b)))
+            .cloned()
+    })
+}
+
+/// Dev only: hides and shows the window again whatever its state.
+pub fn remap_now(b: &Rc<Browser>) {
+    if let Some(p) = probe_of(b) {
+        remap(&p, &b.window);
+    }
+}
+
+/// Dev only: records input without asking for a frame, as if the
+/// compositor withheld it.
+pub fn dev_input(b: &Rc<Browser>) {
+    if let Some(p) = probe_of(b) {
+        p.last_input.set(Some((Instant::now(), "fake")));
+    }
+    watchdog::input_seen();
+}
+
 fn ago(t: Option<Instant>, now: Instant) -> String {
     match t {
         Some(t) => format!("{:.1}s ago", now.duration_since(t).as_secs_f64()),
@@ -258,4 +338,38 @@ pub fn app_state() -> String {
         }
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn frozen_needs_unpainted_input_on_screen() {
+        let t0 = Instant::now();
+        let t1 = t0 + Duration::from_secs(1);
+        let on = gdk::ToplevelState::MAXIMIZED | gdk::ToplevelState::FOCUSED;
+        // Input after the last frame, on screen: frozen.
+        assert!(frozen(Some(t1), Some(t0), true, on));
+        assert!(frozen(Some(t1), None, true, on));
+        // A frame after the input: fine.
+        assert!(!frozen(Some(t0), Some(t1), true, on));
+        // No input: nothing to judge by.
+        assert!(!frozen(None, Some(t0), true, on));
+        // Hidden, suspended or minimized windows paint nothing on purpose.
+        assert!(!frozen(Some(t1), Some(t0), false, on));
+        assert!(!frozen(
+            Some(t1),
+            Some(t0),
+            true,
+            gdk::ToplevelState::SUSPENDED
+        ));
+        assert!(!frozen(
+            Some(t1),
+            Some(t0),
+            true,
+            gdk::ToplevelState::MINIMIZED
+        ));
+    }
 }
