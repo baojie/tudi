@@ -848,3 +848,31 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   frame (`fakeinput`): report, recovery, then a painted frame. A real
   lost callback has not been reproduced on demand. `TUDI_HANG_SECS=0`
   turns the recovery off along with the detector.
+
+## ADR-042: Symlinks are drawn in another colour; broken ones in red
+
+- **Context.** The maintainer moves folders out of `~` to `/data` and
+  leaves symlinks in their place, and wants to see at a glance which
+  entries are links (2026-12-14: "tudi symlink用不同颜色的图标"). tudi
+  drew a small white arrow badge on links, hard to see, and a link to a
+  folder looked like a file because symlinks are never followed while
+  listing.
+- **Decision.** Links keep the shape of their target and change colour:
+  a teal folder, or a page tinted and outlined in teal, plus a teal badge
+  with a white arrow; a broken link is a red-tinted page with a red badge
+  and a white cross. Teal is not used by folders (blue, remote purple) and
+  differs from the file-type bands it could sit next to. The badge keeps
+  links recognisable without colour. To know the target, the metadata
+  worker follows each symlink once after its own `statx`
+  (`meta::LinkTarget`), off the main thread and only for symlinks. It does
+  not follow a link whose target path (as written, joined to the listed
+  folder) is on a network or FUSE mount other than the folder's own: such
+  a mount may hang, and a hung metadata thread would stay stuck. Those
+  links get the teal badge with a page. The folder tree marks links from
+  the listing it already resolves (`tree::ListedDir`).
+- **Consequences.** One `readlinkat` + one `statx` more per symlink per
+  listing; `metadata/flat-10k` (no links) is unchanged. A link chain that
+  reaches a dead mount through a local link is still followed (the check
+  is on the first target only). Links to folders still sort among files
+  ("directories first" is decided from the listing); sorting them with
+  folders would need a re-sort after metadata and is left for later.

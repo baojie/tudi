@@ -3,7 +3,9 @@
 //!
 //! `statx` uses `AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC` relative to the
 //! listing's open directory, so symlinks (including loops) are never followed
-//! and network filesystems are not forced to sync.
+//! and network filesystems are not forced to sync. A symlink gets one more
+//! `statx` that does follow it, for [`LinkTarget`] (what its icon shows),
+//! unless its target lies on a network or FUSE mount the listing is not on.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -32,6 +34,27 @@ pub struct Meta {
     pub mtime_nsec: u32,
     /// `st_mode` (type and permission bits).
     pub mode: u32,
+    /// For a symlink: what it points to.
+    pub link: LinkTarget,
+}
+
+/// What a symlink points to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LinkTarget {
+    /// Not a symlink (or not fetched yet).
+    #[default]
+    None,
+    Dir,
+    /// A file or anything else that is not a directory.
+    File,
+    /// A regular file with an execute bit.
+    Executable,
+    /// The target does not exist (or cannot be reached: a loop, no
+    /// permission).
+    Broken,
+    /// Not followed: the target is on a network or FUSE mount, which may
+    /// not answer.
+    Unchecked,
 }
 
 impl Meta {
@@ -56,8 +79,20 @@ impl Meta {
     }
 }
 
-/// `statx` entry `i` of `listing`, without following symlinks.
+/// `statx` entry `i` of `listing`, without following symlinks. A symlink
+/// is then followed once to find its [`LinkTarget`].
 pub fn stat_entry(listing: &Listing, i: usize) -> Meta {
+    stat_entry_with(listing, i, || None)
+}
+
+/// The mount table and the listed folder's path, to decide whether a
+/// symlink may be followed.
+type Mounts<'a> = Option<&'a (String, std::path::PathBuf)>;
+
+/// [`stat_entry`], given [`Mounts`] (asked for only if entry `i` is a
+/// symlink): a link whose target is on a network or FUSE mount other than
+/// the listing's own is not followed.
+fn stat_entry_with<'a>(listing: &Listing, i: usize, mounts: impl FnOnce() -> Mounts<'a>) -> Meta {
     let mask = StatxFlags::TYPE | StatxFlags::MODE | StatxFlags::SIZE | StatxFlags::MTIME;
     match rustix::fs::statx(
         listing.dir(),
@@ -65,14 +100,53 @@ pub fn stat_entry(listing: &Listing, i: usize) -> Meta {
         AtFlags::SYMLINK_NOFOLLOW | AtFlags::STATX_DONT_SYNC,
         mask,
     ) {
-        Ok(st) => Meta {
-            status: MetaStatus::Ok,
-            size: st.stx_size,
-            mtime: st.stx_mtime.tv_sec,
-            mtime_nsec: st.stx_mtime.tv_nsec,
-            mode: u32::from(st.stx_mode),
-        },
+        Ok(st) => {
+            let mode = u32::from(st.stx_mode);
+            let link = if mode & 0o170000 == 0o120000 {
+                link_target(listing, i, mounts())
+            } else {
+                LinkTarget::None
+            };
+            Meta {
+                status: MetaStatus::Ok,
+                size: st.stx_size,
+                mtime: st.stx_mtime.tv_sec,
+                mtime_nsec: st.stx_mtime.tv_nsec,
+                mode,
+                link,
+            }
+        }
         Err(_) => Meta::failed(),
+    }
+}
+
+/// Follow symlink `i` of `listing` (one `readlink` and one `statx`).
+fn link_target(listing: &Listing, i: usize, mounts: Mounts) -> LinkTarget {
+    if let Some((table, dir)) = mounts {
+        let Ok(target) = rustix::fs::readlinkat(listing.dir(), listing.name_cstr(i), Vec::new())
+        else {
+            return LinkTarget::Broken;
+        };
+        use std::os::unix::ffi::OsStrExt;
+        let target = dir.join(std::ffi::OsStr::from_bytes(target.as_bytes()));
+        if let Some(m) = crate::mounts::remote_mount_of(table, &target)
+            && !dir.starts_with(&m)
+        {
+            return LinkTarget::Unchecked;
+        }
+    }
+    match rustix::fs::statx(
+        listing.dir(),
+        listing.name_cstr(i),
+        AtFlags::STATX_DONT_SYNC,
+        StatxFlags::TYPE | StatxFlags::MODE,
+    ) {
+        Ok(st) => match u32::from(st.stx_mode) {
+            m if m & 0o170000 == 0o040000 => LinkTarget::Dir,
+            m if m & 0o170000 == 0o100000 && m & 0o111 != 0 => LinkTarget::Executable,
+            _ => LinkTarget::File,
+        },
+        Err(_) => LinkTarget::Broken,
     }
 }
 
@@ -263,6 +337,9 @@ struct Shared {
     cancelled: AtomicBool,
     active: AtomicUsize,
     sink: Sink,
+    /// `/proc/self/mountinfo` and the listed folder's path, read when the
+    /// first symlink is met.
+    mounts: OnceLock<Option<(String, std::path::PathBuf)>>,
 }
 
 impl Shared {
@@ -310,7 +387,17 @@ impl Shared {
         let mut items = Vec::with_capacity(BATCH);
         while !self.cancelled.load(Ordering::Relaxed) {
             let Some((i, prio)) = self.next() else { break };
-            items.push((i as u32, stat_entry(&self.listing, i)));
+            let meta = stat_entry_with(&self.listing, i, || {
+                self.mounts
+                    .get_or_init(|| {
+                        use std::os::fd::AsRawFd;
+                        let fd = self.listing.dir().as_raw_fd();
+                        let dir = std::fs::read_link(format!("/proc/self/fd/{fd}")).ok()?;
+                        Some((std::fs::read_to_string("/proc/self/mountinfo").ok()?, dir))
+                    })
+                    .as_ref()
+            });
+            items.push((i as u32, meta));
             // Visible rows go out as soon as the priority queue drains.
             if items.len() >= BATCH || (prio && self.priority_empty()) {
                 self.flush(&mut items);
@@ -363,6 +450,7 @@ impl MetaFetcher {
             active: AtomicUsize::new(workers),
             listing,
             sink,
+            mounts: OnceLock::new(),
         });
         for _ in 0..workers {
             let s = shared.clone();
@@ -415,6 +503,50 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let tx = Mutex::new(tx);
         (Arc::new(move |b| tx.lock().unwrap().send(b).unwrap()), rx)
+    }
+
+    #[test]
+    fn symlinks_report_what_they_point_to() {
+        let t = tempfile::tempdir().unwrap();
+        touch(t.path(), b"f", 1);
+        touch(t.path(), b"x", 1);
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(t.path().join("x"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        symlink("x", t.path().join("to-exec")).unwrap();
+        std::fs::create_dir(t.path().join("d")).unwrap();
+        symlink("d", t.path().join("to-dir")).unwrap();
+        symlink("f", t.path().join("to-file")).unwrap();
+        symlink("missing", t.path().join("dangling")).unwrap();
+        symlink("loop", t.path().join("loop")).unwrap();
+        let l = Lister::new().list(t.path(), 0).unwrap();
+        let dir = std::fs::canonicalize(t.path()).unwrap();
+        // The listed folder is on a "FUSE" mount: links staying on it are
+        // followed; one leaving it for another such mount is not.
+        let table = format!(
+            "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n\
+             2 1 0:50 / {d} rw - fuse.sshfs h:/ rw\n\
+             3 1 0:51 / /net/dead rw - fuse.sshfs g:/ rw\n",
+            d = dir.display()
+        );
+        let mounts = (table, dir);
+        symlink("/net/dead/x", t.path().join("remote")).unwrap();
+        let l2 = Lister::new().list(t.path(), 0).unwrap();
+        let want = |n: &[u8]| match n {
+            b"to-dir" => LinkTarget::Dir,
+            b"to-file" => LinkTarget::File,
+            b"to-exec" => LinkTarget::Executable,
+            b"dangling" | b"loop" => LinkTarget::Broken,
+            b"remote" => LinkTarget::Unchecked,
+            _ => LinkTarget::None,
+        };
+        for i in 0..l.len() {
+            assert_eq!(stat_entry(&l, i).link, want(l.name(i)), "{:?}", l.name(i));
+        }
+        for i in 0..l2.len() {
+            let m = stat_entry_with(&l2, i, || Some(&mounts));
+            assert_eq!(m.link, want(l2.name(i)), "{:?}", l2.name(i));
+        }
     }
 
     #[test]

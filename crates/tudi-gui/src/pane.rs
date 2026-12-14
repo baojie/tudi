@@ -465,27 +465,9 @@ fn fill(row: &gtk::Box, model: &PaneModel, position: u32) {
     };
     let p = parts(row);
     let name = d.name(entry);
-    let dir = d.is_dir(entry);
     let m = d.metas.get(entry as usize);
-    // Executable regular files without an extension (binaries, scripts in
-    // bin/) get an "executable" icon. Files with an extension keep their
-    // type icon: some filesystems (exFAT, NTFS) mark every file executable.
-    let executable = m.status == MetaStatus::Ok
-        && m.mode & 0o170000 == 0o100000
-        && m.mode & 0o111 != 0
-        && !name[1..].contains(&b'.');
-    use crate::icons::Kind as Icon;
-    let link = d.listing.as_ref().map(|l| l.kind(entry as usize)) == Some(Kind::Symlink);
-    p.icon.set(
-        if dir {
-            Icon::Folder
-        } else if executable {
-            Icon::Executable
-        } else {
-            Icon::File(crate::icons::category(name))
-        },
-        link,
-    );
+    let (kind, link, dir) = entry_icon(&d, entry);
+    p.icon.set(kind, link);
     p.name.set_text(&format::name(name));
     // Hidden entries (dot names) are dimmed: name and icon.
     let o = hidden_opacity(name);
@@ -520,6 +502,38 @@ impl PaneModel {
             })
             .map(|(&p, _)| p)
     }
+}
+
+/// The icon of an entry, whether it is a link, and whether it shows as a
+/// folder (a folder, or a link to one). Links keep the shape of what they
+/// point to.
+pub fn entry_icon(d: &PaneData, entry: u32) -> (crate::icons::Kind, crate::icons::Link, bool) {
+    use crate::icons::{Kind as Icon, Link};
+    use tudi_core::listing::meta::LinkTarget;
+    let name = d.name(entry);
+    let m = d.metas.get(entry as usize);
+    let is_link = d.listing.as_ref().map(|l| l.kind(entry as usize)) == Some(Kind::Symlink);
+    let link = match (is_link, m.link) {
+        (false, _) => Link::No,
+        (true, LinkTarget::Broken) => Link::Broken,
+        (true, _) => Link::Yes,
+    };
+    let dir = d.is_dir(entry) || (is_link && m.link == LinkTarget::Dir);
+    // Executable regular files without an extension (binaries, scripts in
+    // bin/) get an "executable" icon. Files with an extension keep their
+    // type icon: some filesystems (exFAT, NTFS) mark every file executable.
+    let executable = m.status == MetaStatus::Ok
+        && (m.mode & 0o170000 == 0o100000 && m.mode & 0o111 != 0
+            || is_link && m.link == LinkTarget::Executable)
+        && !name[1..].contains(&b'.');
+    let kind = if dir {
+        Icon::Folder
+    } else if executable {
+        Icon::Executable
+    } else {
+        Icon::File(crate::icons::category(name))
+    };
+    (kind, link, dir)
 }
 
 /// Opacity of a name and its icon: hidden (dot) names are dimmed.

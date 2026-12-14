@@ -65,6 +65,12 @@ Code: `crates/tudi-gui/src/`. Plan: `docs/PLAN.md` §5.3, §5.7.
 - The status bar sums sizes only for selections of ≤ 5,000 entries.
 - Hidden entries (dot names) are dimmed — name and icon at 55 % opacity —
   in the list, the tree and the thumbnail grid (`pane::hidden_opacity`).
+- Symlinks keep the shape of what they point to and are drawn in teal: a
+  teal folder, or a page tinted and outlined in teal, with a teal arrow
+  badge. A broken link is a red-tinted page with a red cross badge
+  (`icons::Link`, ADR-042). Same in the list, the thumbnail grid, the tree,
+  search results and the properties dialog. A link to a folder shows "—"
+  as its size, like a folder, but still sorts as a file.
 - Column widths: the header has an 8 px drag handle left of the size and
   date columns (the gaps the rows have between columns). Dragging sets that
   column's width in pixels (24–800; the name column takes the rest);
@@ -107,7 +113,8 @@ Code: `crates/tudi-gui/src/`. Plan: `docs/PLAN.md` §5.3, §5.7.
   across sessions: a new window's tree opens only down to the shown folder
   (`state.toml` keeps `expanded` empty).
 - Tree listings include symlinks to directories (resolved with `statx` on
-  the worker).
+  the worker), drawn as teal folders. A folder replaced by a link of the
+  same name gets a new node on refresh, so its row is redrawn.
 
 ## Live updates
 

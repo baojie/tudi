@@ -17,6 +17,37 @@ use std::path::PathBuf;
 
 pub type NodeId = u32;
 
+/// A listed sub-directory: its name, and whether it is a symlink to one.
+/// Plain names (anything `AsRef<[u8]>`) are directories that are not links.
+pub trait SubDir {
+    fn name(&self) -> &[u8];
+    fn is_link(&self) -> bool {
+        false
+    }
+}
+
+impl<T: AsRef<[u8]>> SubDir for T {
+    fn name(&self) -> &[u8] {
+        self.as_ref()
+    }
+}
+
+/// A listed sub-directory as the worker sends it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedDir {
+    pub name: Box<[u8]>,
+    pub link: bool,
+}
+
+impl SubDir for ListedDir {
+    fn name(&self) -> &[u8] {
+        &self.name
+    }
+    fn is_link(&self) -> bool {
+        self.link
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowKind {
     /// The row shows the node itself.
@@ -68,10 +99,17 @@ pub struct Node {
     parent: Option<NodeId>,
     depth: u16,
     expanded: bool,
+    /// A symlink to a directory.
+    link: bool,
     children: Children,
 }
 
 impl Node {
+    /// Whether the folder is a symlink to a directory.
+    pub fn is_link(&self) -> bool {
+        self.link
+    }
+
     pub fn name(&self) -> &OsStr {
         OsStr::from_bytes(&self.name)
     }
@@ -169,6 +207,7 @@ impl Tree {
             parent,
             depth,
             expanded: false,
+            link: false,
             children: Children::Unknown,
         });
         id
@@ -240,7 +279,7 @@ impl Tree {
     /// Deliver a listing result for `node`: its sub-directory names in
     /// display order, or the failure. Ignored unless the node is loading.
     /// Returns the inserted rows if the node is expanded and visible.
-    pub fn set_children<N: AsRef<[u8]>>(
+    pub fn set_children<N: SubDir>(
         &mut self,
         node: NodeId,
         result: Result<impl IntoIterator<Item = N>, ListFailure>,
@@ -253,7 +292,11 @@ impl Tree {
             Ok(names) => Children::Loaded(
                 names
                     .into_iter()
-                    .map(|n| self.new_node(n.as_ref().into(), Some(node), depth))
+                    .map(|n| {
+                        let id = self.new_node(n.name().into(), Some(node), depth);
+                        self.nodes[id as usize].link = n.is_link();
+                        id
+                    })
                     .collect(),
             ),
             Err(f) => Children::Failed(f),
@@ -277,7 +320,7 @@ impl Tree {
     /// If the node is visible and expanded, the rows that differ are
     /// replaced in one splice spanning only the changed middle (common
     /// leading and trailing rows are kept, and with them their selection).
-    pub fn refresh_children<N: AsRef<[u8]>>(
+    pub fn refresh_children<N: SubDir>(
         &mut self,
         node: NodeId,
         result: Result<impl IntoIterator<Item = N>, ListFailure>,
@@ -307,10 +350,16 @@ impl Tree {
                     };
                 let mut kids = Vec::new();
                 for n in names {
-                    let n = n.as_ref();
-                    let id = match old.get(n) {
-                        Some(&id) => id,
-                        None => self.new_node(n.into(), Some(node), depth),
+                    // A folder replaced by a link of the same name (moved
+                    // elsewhere, linked back) gets a new node, so its row
+                    // is redrawn.
+                    let id = match old.get(n.name()) {
+                        Some(&id) if self.nodes[id as usize].link == n.is_link() => id,
+                        _ => {
+                            let id = self.new_node(n.name().into(), Some(node), depth);
+                            self.nodes[id as usize].link = n.is_link();
+                            id
+                        }
                     };
                     kids.push(id);
                 }
@@ -585,6 +634,45 @@ mod tests {
         assert_eq!(t.refresh_children(root, ok(&["b"])), None);
         t.expand(0);
         assert_eq!(labels(&t), ["/r", "  b", "    x"]);
+    }
+
+    #[test]
+    fn links_are_marked_and_a_folder_turned_link_is_redrawn() {
+        let dir = |n: &str, link| ListedDir {
+            name: n.as_bytes().into(),
+            link,
+        };
+        let mut t = Tree::new();
+        let (root, _) = t.add_root("/r");
+        t.expand(0);
+        t.set_children(
+            root,
+            Ok::<_, ListFailure>(vec![dir("a", false), dir("b", true)]),
+        );
+        let (a, b) = (t.rows()[1].node, t.rows()[2].node);
+        assert!(!t.node(a).is_link());
+        assert!(t.node(b).is_link());
+        // Same listing again: nothing to redraw.
+        let same = vec![dir("a", false), dir("b", true)];
+        assert_eq!(t.refresh_children(root, Ok::<_, ListFailure>(same)), None);
+        // "a" moved away and linked back under the same name: its row is
+        // replaced, "b" is kept.
+        let s = t
+            .refresh_children(
+                root,
+                Ok::<_, ListFailure>(vec![dir("a", true), dir("b", true)]),
+            )
+            .unwrap();
+        assert_eq!(
+            s,
+            Splice {
+                position: 1,
+                removed: 1,
+                added: 1
+            }
+        );
+        assert!(t.node(t.rows()[1].node).is_link());
+        assert_eq!(t.rows()[2].node, b);
     }
 
     #[test]

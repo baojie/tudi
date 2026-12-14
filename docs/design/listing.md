@@ -73,8 +73,14 @@ and cancels the old fetcher (dropping a `MetaFetcher` cancels it).
 Entries of unknown type sort as non-directories until metadata resolves
 them. `MetaTable::apply` returns `true` when a batch resolved an unknown
 type; the caller then recomputes the order (directories first may change).
-Symlinks are never followed when listing or `stat`ing; they sort as files.
-Whether a symlink points to a directory is not resolved in M2.
+Symlinks are not followed when listing, and their `statx` does not follow
+them; they sort as files. For their icon, the metadata worker then follows
+each symlink once (`readlinkat`, then `statx` without `AT_SYMLINK_NOFOLLOW`,
+`TYPE|MODE`) and records `Meta::link`: `Dir`, `File`, `Executable` or
+`Broken`. A link whose target lies on a network or FUSE mount other than
+the listed folder's own (checked as text against `/proc/self/mountinfo`,
+read once per listing when the first symlink is met) is not followed
+(`Unchecked`), so a dead mount cannot block a metadata thread (ADR-042).
 
 ## Errors
 

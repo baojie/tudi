@@ -24,6 +24,8 @@ struct Facts {
     location: String,
     is_dir: bool,
     link_target: Option<String>,
+    /// A symlink whose target does not exist.
+    broken: bool,
     size: u64,
     mtime: i64,
     atime: i64,
@@ -63,7 +65,9 @@ fn facts(p: &Path) -> Option<Facts> {
         .flatten()
         .map(|t| t.to_string_lossy().into_owned());
     // Describe what a link points to, if it resolves.
-    let meta = std::fs::metadata(p).unwrap_or(lmeta);
+    let target = std::fs::metadata(p);
+    let broken = link_target.is_some() && target.is_err();
+    let meta = target.unwrap_or(lmeta);
     let name = p
         .file_name()
         .map_or_else(|| p.to_string_lossy(), |n| n.to_string_lossy())
@@ -84,6 +88,7 @@ fn facts(p: &Path) -> Option<Facts> {
         name,
         is_dir,
         link_target,
+        broken,
         size: meta.len(),
         mtime: meta.mtime(),
         atime: meta.atime(),
@@ -324,7 +329,14 @@ pub fn show(b: &Rc<Browser>, paths: Vec<PathBuf>) {
                     } else {
                         name.set_text(&first.name);
                         kind.set_text(&kind_name(first));
-                        icon.set(first.category, first.link_target.is_some());
+                        icon.set(
+                            first.category,
+                            match (&first.link_target, first.broken) {
+                                (None, _) => crate::icons::Link::No,
+                                (Some(_), false) => crate::icons::Link::Yes,
+                                (Some(_), true) => crate::icons::Link::Broken,
+                            },
+                        );
                         loc.set_text(&first.location);
                         if let Some(t) = &first.link_target {
                             link.set_text(t);

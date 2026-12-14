@@ -23,7 +23,7 @@ fn name_rank(listing: &tudi_core::listing::Listing) -> NameRank {
     )
 }
 use tudi_core::listing::{Kind, ListError, Lister, Listing};
-use tudi_core::tree::{ListFailure, NodeId};
+use tudi_core::tree::{ListFailure, ListedDir, NodeId};
 
 /// Number of listing threads. Listing is mostly kernel time; two threads let
 /// a tree expansion proceed while a large directory is being read.
@@ -106,7 +106,7 @@ pub enum Reply {
     Tree {
         node: NodeId,
         refresh: bool,
-        result: Result<Vec<Box<[u8]>>, ListFailure>,
+        result: Result<Vec<ListedDir>, ListFailure>,
     },
     Meta(MetaBatch),
     /// Total size below the shown folder (`None`: took over a second).
@@ -663,12 +663,13 @@ fn filtered_order(
 
 /// Sub-directories of `path` in natural order, for the folder tree.
 /// Entries of unknown type and symlinks are resolved with `statx`
-/// (following symlinks, so a symlink to a directory is shown as one).
+/// (following symlinks, so a symlink to a directory is shown as one,
+/// marked as a link).
 fn list_subdirs(
     lister: &mut Lister,
     path: &std::path::Path,
     show_hidden: bool,
-) -> Result<Vec<Box<[u8]>>, ListFailure> {
+) -> Result<Vec<ListedDir>, ListFailure> {
     let listing = lister.list(path, 0).map_err(|e| ListFailure {
         kind: e.kind(),
         message: e.source.to_string(),
@@ -691,7 +692,10 @@ fn list_subdirs(
         .map(|&i| i as usize)
         .filter(|&i| show_hidden || !is_hidden(listing.name(i)))
         .filter(|&i| is_dir(i))
-        .map(|i| listing.name(i).into())
+        .map(|i| ListedDir {
+            name: listing.name(i).into(),
+            link: listing.kind(i) == Kind::Symlink,
+        })
         .collect())
 }
 

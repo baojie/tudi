@@ -5,6 +5,10 @@
 //! folded corner and a coloured band for the file type — an original design
 //! in the spirit of classic desktop file managers. Sizes come from CSS
 //! (`fileicon { min-width; min-height }`, scaled by the zoom level).
+//!
+//! Symlinks keep the shape of what they point to and are drawn in teal
+//! (a teal folder, a teal-tinted page) with a teal arrow badge; a broken
+//! link is a red-tinted page with a red cross badge.
 
 use std::cell::Cell;
 
@@ -13,6 +17,27 @@ use gtk::gsk;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, graphene};
+
+/// Whether an icon stands for a symlink.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Link {
+    #[default]
+    No,
+    Yes,
+    /// Its target does not exist.
+    Broken,
+}
+
+impl From<bool> for Link {
+    fn from(link: bool) -> Self {
+        if link { Link::Yes } else { Link::No }
+    }
+}
+
+/// The colour of symlinks: badge, folder, page outline.
+const LINK: u32 = 0x0f9488;
+/// The colour of broken symlinks.
+const BROKEN: u32 = 0xdc2f2f;
 
 /// What a file is, for its icon.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,7 +130,7 @@ mod imp {
     #[derive(Default)]
     pub struct FileIcon {
         pub kind: Cell<Kind>,
-        pub link: Cell<bool>,
+        pub link: Cell<Link>,
         /// Remote entries use the same shapes in another colour.
         pub remote: Cell<bool>,
     }
@@ -139,13 +164,23 @@ mod imp {
             ));
             snapshot.scale(size / 16.0, size / 16.0);
             let dark = adw::StyleManager::default().is_dark();
+            let link = self.link.get();
             match self.kind.get() {
-                Kind::Folder => draw_folder(snapshot, self.remote.get()),
-                Kind::File(c) => draw_page(snapshot, dark, c, false),
-                Kind::Executable => draw_page(snapshot, dark, Category::Plain, true),
+                Kind::Folder => draw_folder(
+                    snapshot,
+                    if self.remote.get() {
+                        FolderColour::Remote
+                    } else if link != Link::No {
+                        FolderColour::Link
+                    } else {
+                        FolderColour::Local
+                    },
+                ),
+                Kind::File(c) => draw_page(snapshot, dark, c, false, link),
+                Kind::Executable => draw_page(snapshot, dark, Category::Plain, true, link),
             }
-            if self.link.get() {
-                draw_link_badge(snapshot);
+            if link != Link::No {
+                draw_link_badge(snapshot, link == Link::Broken);
             }
             snapshot.restore();
         }
@@ -173,7 +208,8 @@ impl FileIcon {
     }
 
     /// Change what the icon shows; redraws only if it changed.
-    pub fn set(&self, kind: Kind, link: bool) {
+    pub fn set(&self, kind: Kind, link: impl Into<Link>) {
+        let link = link.into();
         let imp = self.imp();
         if imp.kind.get() != kind || imp.link.get() != link {
             imp.kind.set(kind);
@@ -201,20 +237,20 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> gsk::Path {
     b.to_path()
 }
 
-fn draw_folder(s: &gtk::Snapshot, remote: bool) {
-    let (back_col, top_col, bottom_col) = if remote {
-        (
-            rgba(0x6f5bd0, 1.0),
-            rgba(0xc3b6f7, 1.0),
-            rgba(0x927de6, 1.0),
-        )
-    } else {
-        (
-            rgba(0x3d8fd6, 1.0),
-            rgba(0x8ccaf7, 1.0),
-            rgba(0x5fb0ee, 1.0),
-        )
+#[derive(Clone, Copy)]
+enum FolderColour {
+    Local,
+    Remote,
+    Link,
+}
+
+fn draw_folder(s: &gtk::Snapshot, colour: FolderColour) {
+    let (back, top, bottom) = match colour {
+        FolderColour::Local => (0x3d8fd6, 0x8ccaf7, 0x5fb0ee),
+        FolderColour::Remote => (0x6f5bd0, 0xc3b6f7, 0x927de6),
+        FolderColour::Link => (LINK, 0x7fe0d3, 0x2fbfae),
     };
+    let (back_col, top_col, bottom_col) = (rgba(back, 1.0), rgba(top, 1.0), rgba(bottom, 1.0));
     // Back panel with the tab.
     let back = gsk::PathBuilder::new();
     back.move_to(1.5, 3.6);
@@ -248,7 +284,7 @@ fn draw_folder(s: &gtk::Snapshot, remote: bool) {
     s.append_stroke(&hl.to_path(), &gsk::Stroke::new(0.5), &rgba(0xffffff, 0.55));
 }
 
-fn draw_page(s: &gtk::Snapshot, dark: bool, cat: Category, exec: bool) {
+fn draw_page(s: &gtk::Snapshot, dark: bool, cat: Category, exec: bool, link: Link) {
     // A page with its top-right corner folded.
     let (l, t, r, b, fold) = (3.0, 1.0, 13.0, 15.0, 3.2);
     let page = gsk::PathBuilder::new();
@@ -263,19 +299,23 @@ fn draw_page(s: &gtk::Snapshot, dark: bool, cat: Category, exec: bool) {
     page.quad_to(l, t, l + 0.8, t);
     page.close();
     let page = page.to_path();
-    let paper = if exec {
-        rgba(0x3b4250, 1.0)
-    } else if dark {
-        rgba(0xe6e6e9, 1.0)
-    } else {
-        rgba(0xffffff, 1.0)
+    // Links: paper tinted and outlined in the link colour.
+    let paper = match (exec, link, dark) {
+        (true, _, _) => 0x3b4250,
+        (false, Link::Yes, false) => 0xd5f5f0,
+        (false, Link::Yes, true) => 0xb4e9e1,
+        (false, Link::Broken, false) => 0xfde0de,
+        (false, Link::Broken, true) => 0xf6c3bf,
+        (false, Link::No, false) => 0xffffff,
+        (false, Link::No, true) => 0xe6e6e9,
     };
-    s.append_fill(&page, gsk::FillRule::Winding, &paper);
-    s.append_stroke(
-        &page,
-        &gsk::Stroke::new(0.6),
-        &rgba(0x000000, if exec { 0.55 } else { 0.32 }),
-    );
+    s.append_fill(&page, gsk::FillRule::Winding, &rgba(paper, 1.0));
+    let (outline, width) = match link {
+        Link::No => (rgba(0x000000, if exec { 0.55 } else { 0.32 }), 0.6),
+        Link::Yes => (rgba(LINK, 1.0), 0.8),
+        Link::Broken => (rgba(BROKEN, 1.0), 0.8),
+    };
+    s.append_stroke(&page, &gsk::Stroke::new(width), &outline);
     // The fold.
     let f = gsk::PathBuilder::new();
     f.move_to(r - fold, t);
@@ -328,22 +368,35 @@ fn draw_page(s: &gtk::Snapshot, dark: bool, cat: Category, exec: bool) {
     }
 }
 
-fn draw_link_badge(s: &gtk::Snapshot) {
-    // A small arrow in a white circle, bottom left.
+fn draw_link_badge(s: &gtk::Snapshot, broken: bool) {
+    // A white arrow (a white cross if broken) in a coloured circle with a
+    // white rim, bottom left: readable on light and dark backgrounds.
     let c = gsk::PathBuilder::new();
-    c.add_circle(&graphene::Point::new(4.2, 11.8), 3.0);
-    s.append_fill(&c.to_path(), gsk::FillRule::Winding, &rgba(0xffffff, 1.0));
-    s.append_stroke(&c.to_path(), &gsk::Stroke::new(0.5), &rgba(0x000000, 0.35));
+    c.add_circle(&graphene::Point::new(4.2, 11.8), 3.2);
+    let c = c.to_path();
+    s.append_fill(
+        &c,
+        gsk::FillRule::Winding,
+        &rgba(if broken { BROKEN } else { LINK }, 1.0),
+    );
+    s.append_stroke(&c, &gsk::Stroke::new(0.7), &rgba(0xffffff, 1.0));
     let a = gsk::PathBuilder::new();
-    a.move_to(2.8, 13.2);
-    a.line_to(5.4, 10.6);
-    a.move_to(3.4, 10.6);
-    a.line_to(5.4, 10.6);
-    a.line_to(5.4, 12.6);
-    let st = gsk::Stroke::new(0.8);
+    if broken {
+        a.move_to(2.9, 10.5);
+        a.line_to(5.5, 13.1);
+        a.move_to(5.5, 10.5);
+        a.line_to(2.9, 13.1);
+    } else {
+        a.move_to(2.8, 13.2);
+        a.line_to(5.4, 10.6);
+        a.move_to(3.4, 10.6);
+        a.line_to(5.4, 10.6);
+        a.line_to(5.4, 12.6);
+    }
+    let st = gsk::Stroke::new(0.9);
     st.set_line_cap(gsk::LineCap::Round);
     st.set_line_join(gsk::LineJoin::Round);
-    s.append_stroke(&a.to_path(), &st, &rgba(0x1f1f1f, 1.0));
+    s.append_stroke(&a.to_path(), &st, &rgba(0xffffff, 1.0));
 }
 
 #[cfg(test)]

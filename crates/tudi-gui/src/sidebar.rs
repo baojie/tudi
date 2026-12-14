@@ -205,10 +205,15 @@ fn parts(b: &gtk::Box) -> Parts {
 
 fn fill(b: &gtk::Box, model: &TreeModel, node: NodeId, error: bool) {
     let p = parts(b);
-    let (depth, expanded, children) = {
+    let (depth, expanded, children, link) = {
         let tree = model.tree();
         let n = tree.node(node);
-        (n.depth(), n.is_expanded(), n.children().clone())
+        (
+            n.depth(),
+            n.is_expanded(),
+            n.children().clone(),
+            n.is_link(),
+        )
     };
     if error {
         b.set_margin_start(i32::from(depth + 1) * 16);
@@ -238,6 +243,7 @@ fn fill(b: &gtk::Box, model: &TreeModel, node: NodeId, error: bool) {
         }));
     }
     p.icon.set_visible(false);
+    p.folder.set(crate::icons::Kind::Folder, link);
     p.folder.set_visible(true);
     let label = model.label(node);
     // Hidden folders are dimmed, as in the list.

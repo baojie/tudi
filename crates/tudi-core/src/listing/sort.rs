@@ -366,6 +366,7 @@ mod tests {
                 .filter_map(|i| metas[i].map(|(size, mtime)| (i as u32, Meta {
                     status: MetaStatus::Ok, size, mtime, mtime_nsec: 0,
                     mode: if dirs[i] { 0o040755 } else { 0o100644 },
+                    ..Meta::default()
                 })))
                 .collect();
             table.apply(&l, &MetaBatch { items, ..Default::default() });

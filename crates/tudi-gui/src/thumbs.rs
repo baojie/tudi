@@ -307,15 +307,8 @@ pub fn fill_cell(
         .then(|| thumbs.get(&d.path(entry)))
         .flatten()
         .flatten();
-    use crate::icons::Kind as Icon;
-    icon.set(
-        if is_dir {
-            Icon::Folder
-        } else {
-            Icon::File(crate::icons::category(name))
-        },
-        false,
-    );
+    let (kind, link, _) = crate::pane::entry_icon(&d, entry);
+    icon.set(kind, link);
     match texture {
         Some(t) => {
             picture.set_paintable(Some(&t));
