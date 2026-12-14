@@ -283,6 +283,7 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
 /// position.
 fn dump(b: &Browser) {
     println!("dir: {}", b.current_dir().display());
+    println!("tree selected: {}", b.tree_sel.selected());
     let tab = b.tab();
     let d = tab.pane.data();
     let names: Vec<String> = d
