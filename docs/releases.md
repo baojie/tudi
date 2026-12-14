@@ -5,6 +5,13 @@ list of changes is in [`CHANGELOG.md`](../CHANGELOG.md). Screenshots are
 made with `scripts/screenshots.py` from a demo home folder in a sandbox,
 so they show no real files.
 
+## 0.2.5 — 2026-12-14
+
+- Symlinks stand out: a link is drawn in teal in the shape of what it
+  points to (a teal folder, a teal page) with an arrow badge, and a
+  broken link is red with a cross. Links to folders now look like
+  folders, in the list and in the folder tree.
+
 ## 0.2.4 — 2026-12-13
 
 - A window that stops drawing while tudi keeps working (the compositor

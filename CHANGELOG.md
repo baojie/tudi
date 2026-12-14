@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.5 — 2026-12-14
+
+- Symlinks are drawn in another colour, in the list, the thumbnail grid,
+  the folder tree, search results and the properties dialog: a link keeps
+  the shape of what it points to (a folder, a page with its file-type
+  band, an executable) and is teal, with a teal arrow badge. A broken
+  link is a red page with a red cross. A link to a folder now shows as a
+  folder (it still sorts among the files). Links into a network or FUSE
+  mount are not followed to find their type, so a dead mount cannot stall
+  the listing; they show as teal pages.
+
 ## 0.2.4 — 2026-12-13
 
 - Fix: a window could stay frozen on screen for good while tudi kept
