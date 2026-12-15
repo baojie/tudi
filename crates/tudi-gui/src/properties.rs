@@ -236,10 +236,12 @@ pub fn show(b: &Rc<Browser>, paths: Vec<PathBuf>) {
     spinner.set_valign(gtk::Align::Center);
     size_row.add_suffix(&spinner);
     let (contains_row, contains) = value_row(&tr("Contains"));
-    for r in [&loc_row, &link_row, &size_row, &contains_row] {
+    let (app_row, app) = value_row(&tr("Opens with"));
+    for r in [&loc_row, &link_row, &size_row, &contains_row, &app_row] {
         main.add(r);
     }
     link_row.set_visible(false);
+    app_row.set_visible(false);
     contains_row.set_visible(false);
     page.add(&main);
 
@@ -341,6 +343,15 @@ pub fn show(b: &Rc<Browser>, paths: Vec<PathBuf>) {
                         if let Some(t) = &first.link_target {
                             link.set_text(t);
                             link_row.set_visible(true);
+                        }
+                        if !first.is_dir && !first.broken {
+                            let t = crate::open_with::content_type(first.name.as_bytes(), false);
+                            let a = gtk::gio::AppInfo::default_for_type(&t, false);
+                            app.set_text(&a.map_or_else(
+                                || tr("No default application"),
+                                |a| a.display_name().to_string(),
+                            ));
+                            app_row.set_visible(true);
                         }
                         mtime.set_text(&date(first.mtime));
                         atime.set_text(&date(first.atime));

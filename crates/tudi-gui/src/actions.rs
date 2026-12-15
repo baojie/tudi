@@ -601,6 +601,25 @@ impl Browser {
             group.add_action(&a);
         };
         add("open", |b| b.open_selected());
+        add("open-with-other", |b| {
+            if let Some(c) = crate::open_with::choice(b.selection_types()) {
+                crate::open_with::show_chooser(b, b.selected_paths(), c);
+            }
+        });
+        {
+            let a = gio::SimpleAction::new("open-with", Some(glib::VariantTy::STRING));
+            let w = Rc::downgrade(self);
+            a.connect_activate(move |_, id| {
+                let (Some(b), Some(id)) = (w.upgrade(), id.and_then(|v| v.get::<String>())) else {
+                    return;
+                };
+                match crate::open_with::app_by_id(&id) {
+                    Some(app) => crate::open_with::launch(&app, &b.selected_paths(), &b.window),
+                    None => tracing::warn!("no application {id}"),
+                }
+            });
+            group.add_action(&a);
+        }
         add("open-tab", |b| {
             if let Some(p) = b.selected_paths().into_iter().next() {
                 b.open_in_new_tab(&p);
@@ -631,6 +650,42 @@ impl Browser {
             }
         });
         self.window.insert_action_group("file", Some(&group));
+    }
+
+    /// Content types of the selection, guessed from the names.
+    pub(crate) fn selection_types(&self) -> std::collections::BTreeSet<String> {
+        let tab = self.tab();
+        let d = tab.pane.data();
+        self.selected_entries()
+            .into_iter()
+            .map(|e| crate::open_with::content_type(d.name(e), d.is_dir(e)))
+            .collect()
+    }
+
+    /// "Open With" submenu: the applications for the selection, the
+    /// default first and marked, then the chooser.
+    pub(crate) fn open_with_menu(&self) -> gio::Menu {
+        let menu = gio::Menu::new();
+        let apps = gio::Menu::new();
+        if let Some(c) = crate::open_with::choice(self.selection_types()) {
+            for (i, app) in c.apps.iter().enumerate() {
+                let Some(id) = app.id() else { continue };
+                let it = gio::MenuItem::new(
+                    Some(&crate::open_with::label(app, c.default == Some(i))),
+                    None,
+                );
+                it.set_action_and_target_value(Some("file.open-with"), Some(&id.to_variant()));
+                apps.append_item(&it);
+            }
+        }
+        menu.append_section(None, &apps);
+        let other = gio::Menu::new();
+        other.append(
+            Some(&tr("Other Application…")),
+            Some("file.open-with-other"),
+        );
+        menu.append_section(None, &other);
+        menu
     }
 
     /// Open every selected item: the first folder is entered, files open
@@ -726,6 +781,7 @@ impl Browser {
             };
             let open = gio::Menu::new();
             open.append_item(&item(tr("Open"), "file.open", "Return"));
+            open.append_submenu(Some(&tr("Open With")), &self.open_with_menu());
             if one_folder {
                 open.append_item(&item(tr("Open in New Tab"), "file.open-tab", ""));
             }

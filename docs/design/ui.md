@@ -159,6 +159,26 @@ ancestor. The list's empty-space right-click gesture runs in the capture
 phase (the list view's own gestures take the press otherwise) and leaves
 presses inside a row (`.tudi-row`) to the row's gesture.
 
+### Open With (`open_with.rs`, ADR-044)
+
+The list's row menu has an "Open With" submenu: the applications GIO
+lists for the selection's content type (recommended first), the default
+first and marked "(default)", then "Other Application…". With several
+types selected it offers only the applications every type has, and marks
+a default only when all types share it. Two desktop files with one name
+show once. "Other Application…" is a dialog with every visible
+application, the type's own first, a search field, and "Always use for
+.pdf files" (or the type's description), which makes the choice the
+default for the selection's types in the user's `mimeapps.list` (GIO's
+`set_as_default_for_type`, the same file every desktop uses). The
+properties dialog shows a file's default application ("Opens with").
+
+The type is guessed from the name only, never by reading the file, so a
+file without a telling name is offered the applications for
+`application/octet-stream` (plain "Open" still lets GIO sniff it). GIO
+reads the application database on a thread at startup; menus and the
+dialog then query it from memory.
+
 ## Keys
 
 See PLAN §5.7. Implemented in M3: history (`Alt+←/→`), up (`Alt+↑`,

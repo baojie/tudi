@@ -161,6 +161,40 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
                 let w: gtk::Widget = b.tab().pane_view.clone().upcast();
                 b.file_menu(pos, &w, 300.0, 120.0);
             }
+            "openwith" => {
+                // Dev only: the "Open With" submenu on its own.
+                let w: gtk::Widget = b.tab().pane_view.clone().upcast();
+                let m = b.open_with_menu();
+                // Popovers are not in window shots: print the entries.
+                for s in 0..m.n_items() {
+                    let Some(sec) = m.item_link(s, "section") else {
+                        continue;
+                    };
+                    for i in 0..sec.n_items() {
+                        let label = sec
+                            .item_attribute_value(i, "label", None)
+                            .and_then(|v| v.get::<String>())
+                            .unwrap_or_default();
+                        println!("open with: {label}");
+                    }
+                }
+                crate::menu::popup_at(&w, m.upcast_ref(), 300.0, 120.0);
+            }
+            "setdefault" => {
+                // Dev only: what "Always use for …" does, without launching.
+                let types: Vec<String> = b.selection_types().into_iter().collect();
+                if let Some(app) = crate::open_with::app_by_id(arg) {
+                    println!(
+                        "set default: {:?}",
+                        crate::open_with::set_default(&app, &types)
+                    );
+                }
+            }
+            "openwithother" => {
+                if let Some(c) = crate::open_with::choice(b.selection_types()) {
+                    crate::open_with::show_chooser(&b, b.selected_paths(), c);
+                }
+            }
             "menuat" => {
                 // Dev only: the background menu at a height in the list.
                 let y = arg.parse::<f64>().unwrap_or(120.0);

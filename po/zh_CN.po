@@ -1147,6 +1147,39 @@ msgid "trashing of {} item"
 msgid_plural "trashing of {} items"
 msgstr[0] "删除 {} 项到回收站"
 
+msgid "Open With"
+msgstr "打开方式"
+
+msgid "Other Application…"
+msgstr "其他应用…"
+
+msgid "{} (default)"
+msgstr "{}（默认）"
+
+msgid "these files"
+msgstr "这些文件"
+
+msgid "Always use for {}"
+msgstr "以后 {} 都用它打开"
+
+msgid "Default"
+msgstr "默认"
+
+msgid "{} now opens {}"
+msgstr "现在用 {} 打开{}"
+
+msgid "Cannot set the default: {}"
+msgstr "无法设为默认：{}"
+
+msgid ".{} files"
+msgstr ".{} 文件"
+
+msgid "Opens with"
+msgstr "默认打开方式"
+
+msgid "No default application"
+msgstr "没有默认应用"
+
 #~ msgid "No remote accounts configured (see ~/.config/tudi/remote.toml)"
 #~ msgstr "未配置远程账号（见 ~/.config/tudi/remote.toml）"
 
@@ -1161,3 +1194,4 @@ msgstr[0] "删除 {} 项到回收站"
 
 #~ msgid "Could not list: {}"
 #~ msgstr "无法列出：{}"
+

@@ -907,3 +907,32 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   daemon must run to notice anything, so it should run as the user
   service (`systemctl --user enable --now tudi-indexd`).
 
+## ADR-044: "Open With" lists GIO's applications by the name's type; the default is set in mimeapps.list
+
+- **Context.** The maintainer wants the right-click menu to let them
+  choose the application that opens a file, and to see which one is the
+  default (2026-12-14: "右键要能选择用什么app打开，什么是缺省app").
+  tudi only had "Open" (GIO's default application). GTK's own
+  `GtkAppChooserDialog` is deprecated since GTK 4.10. Rule 1 forbids
+  filesystem calls on the main thread: sniffing a file's content to find
+  its type is one, and GIO's first query of the application database
+  reads every `.desktop` file.
+- **Decision.** The row menu gets an "Open With" submenu built from
+  `gio::AppInfo` (recommended and all applications for the type, the
+  default first and marked) and "Other Application…", a small dialog of
+  our own listing every visible application with an "Always use for …"
+  check that calls `set_as_default_for_type`, which writes the user's
+  `~/.config/mimeapps.list` like every desktop does. The content type is
+  guessed from the name alone (`content_type_guess` without data).
+  `gio::AppInfo::all()` runs once on a thread at startup so later queries
+  are answered from GIO's cache. The properties dialog shows the default
+  application.
+- **Consequences.** A file whose name says nothing (no extension) gets
+  the generic list, though "Open" may still pick a better default after
+  GIO sniffs it. A mixed selection offers only the applications common to
+  all its types (often none; "Other Application…" is always there).
+  Changing the default changes it for every application that follows
+  `mimeapps.list`, which is what "default" means on the desktop. If GIO's
+  cache is invalidated (an application installed while tudi runs) the
+  next query reads the desktop files again on the main thread; that is
+  rare and short, and is accepted.

@@ -29,6 +29,7 @@ mod icons;
 mod launch;
 mod markdown;
 mod menu;
+mod open_with;
 mod pane;
 mod preview;
 mod properties;
@@ -361,6 +362,7 @@ fn main() -> glib::ExitCode {
     let (config, err) = Config::load_user();
     i18n::init(config.ui.language.clone());
     let me = Rc::new(App::default());
+    open_with::warm_up();
     // Read the window state on a thread while GTK initializes.
     *me.loading.borrow_mut() = Some(std::thread::spawn(move || {
         let state = WindowState::path()

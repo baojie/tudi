@@ -52,99 +52,107 @@ msgstr ""
 msgid "Cannot create folder: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:575 crates/tudi-gui/src/drop.rs:159 crates/tudi-gui/src/remote.rs:2335 crates/tudi-gui/src/settings.rs:466
+#: crates/tudi-gui/src/actions.rs:575 crates/tudi-gui/src/drop.rs:159 crates/tudi-gui/src/open_with.rs:210 crates/tudi-gui/src/remote.rs:2335 crates/tudi-gui/src/settings.rs:466
 msgid "Cancel"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:688 crates/tudi-gui/src/bar.rs:442 crates/tudi-gui/src/tree_menu.rs:94
+#: crates/tudi-gui/src/actions.rs:684
+msgid "Other Application…"
+msgstr ""
+
+#: crates/tudi-gui/src/actions.rs:743 crates/tudi-gui/src/bar.rs:442 crates/tudi-gui/src/tree_menu.rs:94
 msgid "Bookmarked {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:693 crates/tudi-gui/src/bar.rs:445 crates/tudi-gui/src/tree_menu.rs:99
+#: crates/tudi-gui/src/actions.rs:748 crates/tudi-gui/src/bar.rs:445 crates/tudi-gui/src/tree_menu.rs:99
 msgid "Already bookmarked"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:728 crates/tudi-gui/src/tree_menu.rs:134
+#: crates/tudi-gui/src/actions.rs:783 crates/tudi-gui/src/open_with.rs:211 crates/tudi-gui/src/tree_menu.rs:134
 msgid "Open"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:730 crates/tudi-gui/src/tree_menu.rs:135
+#: crates/tudi-gui/src/actions.rs:784 crates/tudi-gui/src/open_with.rs:202
+msgid "Open With"
+msgstr ""
+
+#: crates/tudi-gui/src/actions.rs:786 crates/tudi-gui/src/tree_menu.rs:135
 msgid "Open in New Tab"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:732
+#: crates/tudi-gui/src/actions.rs:788
 msgid "Open in Editor"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:735 crates/tudi-gui/src/tree_menu.rs:148
+#: crates/tudi-gui/src/actions.rs:791 crates/tudi-gui/src/tree_menu.rs:148
 msgid "Cut"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:736 crates/tudi-gui/src/tree_menu.rs:149
+#: crates/tudi-gui/src/actions.rs:792 crates/tudi-gui/src/tree_menu.rs:149
 msgid "Copy"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:737 crates/tudi-gui/src/actions.rs:763
+#: crates/tudi-gui/src/actions.rs:793 crates/tudi-gui/src/actions.rs:819
 msgid "Paste"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:738 crates/tudi-gui/src/tree_menu.rs:152
+#: crates/tudi-gui/src/actions.rs:794 crates/tudi-gui/src/tree_menu.rs:152
 msgid "Copy Name"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:740 crates/tudi-gui/src/tree_menu.rs:153
+#: crates/tudi-gui/src/actions.rs:796 crates/tudi-gui/src/tree_menu.rs:153
 msgid "Copy Full Path"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:746 crates/tudi-gui/src/bar.rs:656 crates/tudi-gui/src/bar.rs:721 crates/tudi-gui/src/tree_menu.rs:159
+#: crates/tudi-gui/src/actions.rs:802 crates/tudi-gui/src/bar.rs:656 crates/tudi-gui/src/bar.rs:721 crates/tudi-gui/src/tree_menu.rs:159
 msgid "Rename…"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:748 crates/tudi-gui/src/tree_menu.rs:157
+#: crates/tudi-gui/src/actions.rs:804 crates/tudi-gui/src/tree_menu.rs:157
 msgid "Add to Bookmarks"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:751
+#: crates/tudi-gui/src/actions.rs:807
 msgid "Add to Launchers"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:753 crates/tudi-gui/src/tree_menu.rs:160
+#: crates/tudi-gui/src/actions.rs:809 crates/tudi-gui/src/tree_menu.rs:160
 msgid "Move to Trash"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:756 crates/tudi-gui/src/properties.rs:200 crates/tudi-gui/src/tree_menu.rs:164
+#: crates/tudi-gui/src/actions.rs:812 crates/tudi-gui/src/properties.rs:200 crates/tudi-gui/src/tree_menu.rs:164
 msgid "Properties"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:761
+#: crates/tudi-gui/src/actions.rs:817
 msgid "Undo"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:764
+#: crates/tudi-gui/src/actions.rs:820
 msgid "Select All"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:768 crates/tudi-gui/src/tree_menu.rs:156
+#: crates/tudi-gui/src/actions.rs:824 crates/tudi-gui/src/tree_menu.rs:156
 msgid "New Folder…"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:772
+#: crates/tudi-gui/src/actions.rs:828
 msgid "New File…"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:774 crates/tudi-gui/src/tree_menu.rs:144
+#: crates/tudi-gui/src/actions.rs:830 crates/tudi-gui/src/tree_menu.rs:144
 msgid "Open Terminal Here"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:779
+#: crates/tudi-gui/src/actions.rs:835
 msgid "Bookmark This Folder"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:783
+#: crates/tudi-gui/src/actions.rs:839
 msgid "Show Hidden Files"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:786
+#: crates/tudi-gui/src/actions.rs:842
 msgid "Folder Properties"
 msgstr ""
 
@@ -340,7 +348,7 @@ msgstr ""
 msgid "Size"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1678 crates/tudi-gui/src/pane.rs:701 crates/tudi-gui/src/properties.rs:247 crates/tudi-gui/src/settings.rs:115
+#: crates/tudi-gui/src/browser.rs:1678 crates/tudi-gui/src/pane.rs:701 crates/tudi-gui/src/properties.rs:249 crates/tudi-gui/src/settings.rs:115
 msgid "Modified"
 msgstr ""
 
@@ -432,24 +440,52 @@ msgstr ""
 msgid "Already a launcher"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:385
+#: crates/tudi-gui/src/main.rs:387
 msgid "Open a new window"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:389
+#: crates/tudi-gui/src/main.rs:391
 msgid "Start the resident instance without a window"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:391
+#: crates/tudi-gui/src/main.rs:393
 msgid "Quit the resident instance"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:395
+#: crates/tudi-gui/src/main.rs:397
 msgid "Browse remote buckets (Alibaba Cloud OSS, AWS S3)"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:400
+#: crates/tudi-gui/src/main.rs:402
 msgid "Import bookmarks and folder history from GTK, autojump and zoxide again"
+msgstr ""
+
+#: crates/tudi-gui/src/open_with.rs:148
+msgid ".{} files"
+msgstr ""
+
+#: crates/tudi-gui/src/open_with.rs:151
+msgid "these files"
+msgstr ""
+
+#: crates/tudi-gui/src/open_with.rs:159
+msgid "{} (default)"
+msgstr ""
+
+#: crates/tudi-gui/src/open_with.rs:234
+msgid "Always use for {}"
+msgstr ""
+
+#: crates/tudi-gui/src/open_with.rs:278
+msgid "Default"
+msgstr ""
+
+#: crates/tudi-gui/src/open_with.rs:327
+msgid "{} now opens {}"
+msgstr ""
+
+#: crates/tudi-gui/src/open_with.rs:328
+msgid "Cannot set the default: {}"
 msgstr ""
 
 #: crates/tudi-gui/src/preview.rs:352
@@ -536,27 +572,35 @@ msgstr ""
 msgid "Contains"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:248
-msgid "Accessed"
-msgstr ""
-
-#: crates/tudi-gui/src/properties.rs:249
-msgid "Permissions"
+#: crates/tudi-gui/src/properties.rs:239
+msgid "Opens with"
 msgstr ""
 
 #: crates/tudi-gui/src/properties.rs:250
+msgid "Accessed"
+msgstr ""
+
+#: crates/tudi-gui/src/properties.rs:251
+msgid "Permissions"
+msgstr ""
+
+#: crates/tudi-gui/src/properties.rs:252
 msgid "Owner"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:314
+#: crates/tudi-gui/src/properties.rs:316
 msgid "Not found"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:320
+#: crates/tudi-gui/src/properties.rs:322
 msgid "Selection"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:354
+#: crates/tudi-gui/src/properties.rs:351
+msgid "No default application"
+msgstr ""
+
+#: crates/tudi-gui/src/properties.rs:365
 msgid "Counting…"
 msgstr ""
 
@@ -1096,7 +1140,7 @@ msgid_plural "{} days ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tudi-gui/src/preview.rs:240 crates/tudi-gui/src/properties.rs:319
+#: crates/tudi-gui/src/preview.rs:240 crates/tudi-gui/src/properties.rs:321
 msgid "{} item"
 msgid_plural "{} items"
 msgstr[0] ""
