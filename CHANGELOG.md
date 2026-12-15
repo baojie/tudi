@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.6 — 2026-12-14
+
+- Recent files: "Recent files" above the folder tree (or `Ctrl+Shift+R`)
+  lists the files that appeared lately, wherever they are, newest first,
+  with their folder and when they appeared: downloads, copies, extracted
+  archives, generated files. It goes by when the index first saw a file,
+  not its modification time, which copies and archives often keep old.
+  Many files that arrived together in one folder fold into one row.
+  `Enter` or a double click opens a file, `Ctrl+Enter` shows it in its
+  folder. Hidden files follow `Ctrl+H`. `tudi recent` prints the same
+  list. Only files that appear after this version is installed count.
+- While the index is catching up (its first scan, or after starting with
+  an old snapshot), the search card says "Updating the index…" instead of
+  "No matches" and fills in the results by itself.
+- Installing a new version restarts the `tudi-indexd` user service when
+  it is enabled (it used to stay stopped until the next search).
+- Fix: the search card was see-through in the dark style.
+
 ## 0.2.5 — 2026-12-14
 
 - Symlinks are drawn in another colour, in the list, the thumbnail grid,

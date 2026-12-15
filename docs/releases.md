@@ -5,6 +5,15 @@ list of changes is in [`CHANGELOG.md`](../CHANGELOG.md). Screenshots are
 made with `scripts/screenshots.py` from a demo home folder in a sandbox,
 so they show no real files.
 
+## 0.2.6 — 2026-12-14
+
+- "Recent files" above the folder tree (`Ctrl+Shift+R`): the files that
+  appeared lately, anywhere, newest first — downloads, copies, extracted
+  archives — even when they keep an old modification date. A batch of
+  files that came together folds into one row. Also `tudi recent`.
+- The search card says when the index is still updating, instead of
+  showing no results.
+
 ## 0.2.5 — 2026-12-14
 
 - Symlinks stand out: a link is drawn in teal in the shape of what it
