@@ -14,6 +14,8 @@
 //!   `barexclude-tree N`, `forget N`, `rmbm N`, `copy`, `cut`, `paste`,
 //!   `selectall`, `menu ROW|none`, find bar `find TEXT`, `findnext`,
 //!   `findprev`, `findenter`, `findclose`, `winwidth PX`, `newfile NAME`,
+//!   `recent` (the recent files card), `recenttoggle ROW` (activate a row
+//!   of it: open a file, unfold a batch),
 //!   `drop ROW|- PATHS [ctrl|shift]`, `droptree ROW PATHS [ctrl|shift]`.
 //!   Sidebar split: `remotesplit` (print), `remotedrag PX`, `remotetoggle`. Prefix a command with `!` to run the next one after 50 ms.
 //!   `shot FILE`, `quit`.
@@ -176,6 +178,14 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
             "search" => {
                 b.open_search();
                 b.search.entry.set_text(arg);
+            }
+            "recent" => b.open_recent(),
+            "recenttoggle" => {
+                // Unfold or fold the batch in row ARG.
+                let pos = arg.parse().unwrap_or(0);
+                if let Some(row) = b.search.model.get(pos) {
+                    b.activate_recent_row(pos, &row);
+                }
             }
             "searchhere" => {
                 b.open_search_here();

@@ -398,6 +398,23 @@ the field shows its name (full path in the tooltip); `×` or `Backspace`
 in the empty field clears it. The folder kind comes from the row data, not
 a `stat`.
 
+Recent files: the sidebar's "Recent files" button above the tree, or
+`Ctrl+Shift+R`, opens the same card in recent mode. With the field empty
+it lists up to 2,000 files the index saw appear lately (`Request::Recent`,
+ADR-043), newest first: icon, name, folder, size and when it appeared.
+Files that came together in one folder within 10 minutes (keyed by the
+outermost new folder the daemon reports, else the parent folder) fold
+into one row "pkg — 8 new files" when there are 5 or more (`search::fold`);
+`Enter` unfolds it. `Enter` or a double click opens a file, `Ctrl+Enter`
+shows it in its folder (on a batch: goes to its folder), `Alt+Enter`
+opens a terminal there. Hidden entries follow `Ctrl+H`. Typing in the
+field leaves recent mode for a normal search.
+
+While the daemon is still catching up (first scan, or the reconcile after
+it starts with an old snapshot), replies carry `partial`: the card says
+"Updating the index…" (instead of "No matches" when nothing is found yet)
+and asks again every 3 s while it stays open, so results fill in.
+
 Optional pinyin collation (`[browse] pinyin_sort`, settings switch):
 names are ranked by `natural::pinyin_key` on the worker thread; switching
 it lists the folder again.

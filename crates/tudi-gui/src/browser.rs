@@ -360,8 +360,31 @@ impl Browser {
         // draggable) sets its height when unfolded, remembered across
         // sessions with the folded state. Dragging the divider up unfolds
         // it, down to the heading folds it; a click on the heading toggles.
+        // "Recent files" above the tree: files that appeared lately,
+        // anywhere (search.rs).
+        let recent_label = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        recent_label.append(&gtk::Image::from_icon_name("document-open-recent-symbolic"));
+        recent_label.append(&gtk::Label::new(Some(&tr("Recent files"))));
+        let recent_button = gtk::Button::builder()
+            .child(&recent_label)
+            .tooltip_text(tr("Files that appeared lately, anywhere (Ctrl+Shift+R)"))
+            .build();
+        recent_button.add_css_class("flat");
+        recent_button.add_css_class("tudi-recent-button");
+        {
+            let w = Rc::downgrade(&b);
+            recent_button.connect_clicked(move |_| {
+                if let Some(b) = w.upgrade() {
+                    b.open_recent();
+                }
+            });
+        }
+        let tree_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        tree_box.append(&recent_button);
+        tree_scroll.set_vexpand(true);
+        tree_box.append(&tree_scroll);
         let sidebar = gtk::Paned::new(gtk::Orientation::Vertical);
-        sidebar.set_start_child(Some(&tree_scroll));
+        sidebar.set_start_child(Some(&tree_box));
         sidebar.set_end_child(Some(b.remote.sidebar_widget()));
         sidebar.set_wide_handle(true);
         sidebar.set_resize_start_child(true);
@@ -765,6 +788,7 @@ impl Browser {
         add("<Control>d", Box::new(|b| b.bookmark_or_launcher()));
         add("<Control>p", Box::new(|b| b.open_search()));
         add("<Control><Shift>f", Box::new(|b| b.open_search_here()));
+        add("<Control><Shift>r", Box::new(|b| b.open_recent()));
         add("<Control>f", Box::new(|b| b.open_find()));
         add("<Control>comma", Box::new(|b| b.open_settings()));
         for n in 1..=9usize {
@@ -1818,9 +1842,11 @@ impl Browser {
             }
             Reply::Meta(batch) => Some(self.tab_of_generation(batch.generation)),
             Reply::FolderSize { generation, .. } => Some(self.tab_of_size(*generation)),
-            Reply::Changed(_) | Reply::Tree { .. } | Reply::Search { .. } | Reply::History(_) => {
-                None
-            }
+            Reply::Changed(_)
+            | Reply::Tree { .. }
+            | Reply::Search { .. }
+            | Reply::Recent { .. }
+            | Reply::History(_) => None,
         };
         match tab {
             Some(Some(t)) => self.with_tab(&t, |b| b.handle_for_tab(reply)),
@@ -1972,6 +1998,13 @@ impl Browser {
                 partial,
                 error,
             } => self.search_results(id, items, partial, error),
+            Reply::Recent {
+                id,
+                items,
+                since,
+                partial,
+                error,
+            } => self.recent_results(id, items, since, partial, error),
             Reply::History(snap) => {
                 *self.hist.borrow_mut() = snap;
                 self.rebuild_bar();

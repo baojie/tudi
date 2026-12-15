@@ -62,6 +62,7 @@ tudi --new-window    # another window
 tudi --background    # start the resident instance without a window (e.g. at login)
 tudi --quit          # stop the resident instance
 tudi q 合同 .pdf 上月  # search the index from the shell (docs/query-syntax.md)
+tudi recent          # files that appeared lately, anywhere, newest first
 ```
 
 Shell integration: `eval "$(tudi init bash)"` (or `zsh`, or

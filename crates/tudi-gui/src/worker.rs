@@ -127,6 +127,14 @@ pub enum Reply {
         partial: bool,
         error: Option<String>,
     },
+    /// Recent files from the index daemon.
+    Recent {
+        id: u64,
+        items: Vec<tudi_proto::RecentItem>,
+        since: i64,
+        partial: bool,
+        error: Option<String>,
+    },
     /// The folder history (for the "Frequent" view).
     History(crate::history::Snapshot),
 }

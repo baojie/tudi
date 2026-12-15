@@ -12,139 +12,139 @@ msgstr ""
 msgid "No command configured"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:350 crates/tudi-gui/src/launch.rs:106
+#: crates/tudi-gui/src/actions.rs:351 crates/tudi-gui/src/launch.rs:107
 msgid "Cannot run {}: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:400
+#: crates/tudi-gui/src/actions.rs:401
 msgid "Could not trash {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:417 crates/tudi-gui/src/actions.rs:417 crates/tudi-gui/src/bar.rs:478 crates/tudi-gui/src/bar.rs:798 crates/tudi-gui/src/tree_menu.rs:85 crates/tudi-gui/src/tree_menu.rs:85
+#: crates/tudi-gui/src/actions.rs:418 crates/tudi-gui/src/actions.rs:418 crates/tudi-gui/src/bar.rs:478 crates/tudi-gui/src/bar.rs:798 crates/tudi-gui/src/tree_menu.rs:85 crates/tudi-gui/src/tree_menu.rs:85
 msgid "Rename"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:439
+#: crates/tudi-gui/src/actions.rs:440
 msgid "Cannot rename: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:454
+#: crates/tudi-gui/src/actions.rs:455
 msgid "New File"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:455 crates/tudi-gui/src/actions.rs:492
+#: crates/tudi-gui/src/actions.rs:456 crates/tudi-gui/src/actions.rs:493
 msgid "Create"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:456
+#: crates/tudi-gui/src/actions.rs:457
 msgid "New File.txt"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:482
+#: crates/tudi-gui/src/actions.rs:483
 msgid "Cannot create file: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:491 crates/tudi-gui/src/actions.rs:493
+#: crates/tudi-gui/src/actions.rs:492 crates/tudi-gui/src/actions.rs:494
 msgid "New Folder"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:520
+#: crates/tudi-gui/src/actions.rs:521
 msgid "Cannot create folder: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:574 crates/tudi-gui/src/drop.rs:159 crates/tudi-gui/src/remote.rs:2255 crates/tudi-gui/src/settings.rs:466
+#: crates/tudi-gui/src/actions.rs:575 crates/tudi-gui/src/drop.rs:159 crates/tudi-gui/src/remote.rs:2335 crates/tudi-gui/src/settings.rs:466
 msgid "Cancel"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:687 crates/tudi-gui/src/bar.rs:442 crates/tudi-gui/src/tree_menu.rs:94
+#: crates/tudi-gui/src/actions.rs:688 crates/tudi-gui/src/bar.rs:442 crates/tudi-gui/src/tree_menu.rs:94
 msgid "Bookmarked {}"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:692 crates/tudi-gui/src/bar.rs:445 crates/tudi-gui/src/tree_menu.rs:99
+#: crates/tudi-gui/src/actions.rs:693 crates/tudi-gui/src/bar.rs:445 crates/tudi-gui/src/tree_menu.rs:99
 msgid "Already bookmarked"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:727 crates/tudi-gui/src/tree_menu.rs:134
+#: crates/tudi-gui/src/actions.rs:728 crates/tudi-gui/src/tree_menu.rs:134
 msgid "Open"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:729 crates/tudi-gui/src/tree_menu.rs:135
+#: crates/tudi-gui/src/actions.rs:730 crates/tudi-gui/src/tree_menu.rs:135
 msgid "Open in New Tab"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:731
+#: crates/tudi-gui/src/actions.rs:732
 msgid "Open in Editor"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:734 crates/tudi-gui/src/tree_menu.rs:148
+#: crates/tudi-gui/src/actions.rs:735 crates/tudi-gui/src/tree_menu.rs:148
 msgid "Cut"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:735 crates/tudi-gui/src/tree_menu.rs:149
+#: crates/tudi-gui/src/actions.rs:736 crates/tudi-gui/src/tree_menu.rs:149
 msgid "Copy"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:736 crates/tudi-gui/src/actions.rs:762
+#: crates/tudi-gui/src/actions.rs:737 crates/tudi-gui/src/actions.rs:763
 msgid "Paste"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:737 crates/tudi-gui/src/tree_menu.rs:152
+#: crates/tudi-gui/src/actions.rs:738 crates/tudi-gui/src/tree_menu.rs:152
 msgid "Copy Name"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:739 crates/tudi-gui/src/tree_menu.rs:153
+#: crates/tudi-gui/src/actions.rs:740 crates/tudi-gui/src/tree_menu.rs:153
 msgid "Copy Full Path"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:745 crates/tudi-gui/src/bar.rs:656 crates/tudi-gui/src/bar.rs:721 crates/tudi-gui/src/tree_menu.rs:159
+#: crates/tudi-gui/src/actions.rs:746 crates/tudi-gui/src/bar.rs:656 crates/tudi-gui/src/bar.rs:721 crates/tudi-gui/src/tree_menu.rs:159
 msgid "Rename…"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:747 crates/tudi-gui/src/tree_menu.rs:157
+#: crates/tudi-gui/src/actions.rs:748 crates/tudi-gui/src/tree_menu.rs:157
 msgid "Add to Bookmarks"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:750
+#: crates/tudi-gui/src/actions.rs:751
 msgid "Add to Launchers"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:752 crates/tudi-gui/src/tree_menu.rs:160
+#: crates/tudi-gui/src/actions.rs:753 crates/tudi-gui/src/tree_menu.rs:160
 msgid "Move to Trash"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:755 crates/tudi-gui/src/properties.rs:195 crates/tudi-gui/src/tree_menu.rs:164
+#: crates/tudi-gui/src/actions.rs:756 crates/tudi-gui/src/properties.rs:200 crates/tudi-gui/src/tree_menu.rs:164
 msgid "Properties"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:760
+#: crates/tudi-gui/src/actions.rs:761
 msgid "Undo"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:763
+#: crates/tudi-gui/src/actions.rs:764
 msgid "Select All"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:767 crates/tudi-gui/src/tree_menu.rs:156
+#: crates/tudi-gui/src/actions.rs:768 crates/tudi-gui/src/tree_menu.rs:156
 msgid "New Folder…"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:771
+#: crates/tudi-gui/src/actions.rs:772
 msgid "New File…"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:773 crates/tudi-gui/src/tree_menu.rs:144
+#: crates/tudi-gui/src/actions.rs:774 crates/tudi-gui/src/tree_menu.rs:144
 msgid "Open Terminal Here"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:778
+#: crates/tudi-gui/src/actions.rs:779
 msgid "Bookmark This Folder"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:782
+#: crates/tudi-gui/src/actions.rs:783
 msgid "Show Hidden Files"
 msgstr ""
 
-#: crates/tudi-gui/src/actions.rs:785
+#: crates/tudi-gui/src/actions.rs:786
 msgid "Folder Properties"
 msgstr ""
 
@@ -284,75 +284,83 @@ msgstr ""
 msgid "Rename Launcher"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:199
+#: crates/tudi-gui/src/browser.rs:205
 msgid "Back (Alt+Left)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:201
+#: crates/tudi-gui/src/browser.rs:207
 msgid "Forward (Alt+Right)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:203
+#: crates/tudi-gui/src/browser.rs:209
 msgid "Parent folder (Alt+Up)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:206
+#: crates/tudi-gui/src/browser.rs:212
 msgid "Search all files and folders by parts of the name (Ctrl+P or /)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:219
+#: crates/tudi-gui/src/browser.rs:225
 msgid "Show Hidden Files (Ctrl+H)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:235
+#: crates/tudi-gui/src/browser.rs:241
 msgid "Settings (Ctrl+,)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:237 crates/tudi-gui/src/remote.rs:1266
+#: crates/tudi-gui/src/browser.rs:243 crates/tudi-gui/src/remote.rs:1280
 msgid "Remote buckets"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:492 crates/tudi-gui/src/crumbs.rs:56
+#: crates/tudi-gui/src/browser.rs:367
+msgid "Recent files"
+msgstr ""
+
+#: crates/tudi-gui/src/browser.rs:370
+msgid "Files that appeared lately, anywhere (Ctrl+Shift+R)"
+msgstr ""
+
+#: crates/tudi-gui/src/browser.rs:557 crates/tudi-gui/src/crumbs.rs:56
 msgid "Home"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:494
+#: crates/tudi-gui/src/browser.rs:559
 msgid "File System"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1362
+#: crates/tudi-gui/src/browser.rs:1397
 msgid "Zoom {}%"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1558 crates/tudi-gui/src/pane.rs:675 crates/tudi-gui/src/settings.rs:115
+#: crates/tudi-gui/src/browser.rs:1678 crates/tudi-gui/src/pane.rs:698 crates/tudi-gui/src/settings.rs:115
 msgid "Name"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1558 crates/tudi-gui/src/pane.rs:677 crates/tudi-gui/src/properties.rs:229 crates/tudi-gui/src/settings.rs:115
+#: crates/tudi-gui/src/browser.rs:1678 crates/tudi-gui/src/pane.rs:700 crates/tudi-gui/src/properties.rs:234 crates/tudi-gui/src/settings.rs:115
 msgid "Size"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1558 crates/tudi-gui/src/pane.rs:678 crates/tudi-gui/src/properties.rs:242 crates/tudi-gui/src/settings.rs:115
+#: crates/tudi-gui/src/browser.rs:1678 crates/tudi-gui/src/pane.rs:701 crates/tudi-gui/src/properties.rs:247 crates/tudi-gui/src/settings.rs:115
 msgid "Modified"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1654
+#: crates/tudi-gui/src/browser.rs:1778
 msgid "filtered by “{}”"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1662
+#: crates/tudi-gui/src/browser.rs:1786
 msgid "{} free"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:1667
+#: crates/tudi-gui/src/browser.rs:1791
 msgid "{} selected"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:2043
+#: crates/tudi-gui/src/browser.rs:2176
 msgid "List (Ctrl+1)"
 msgstr ""
 
-#: crates/tudi-gui/src/browser.rs:2045
+#: crates/tudi-gui/src/browser.rs:2178
 msgid "Thumbnails (Ctrl+2)"
 msgstr ""
 
@@ -396,51 +404,51 @@ msgstr ""
 msgid "just now"
 msgstr ""
 
-#: crates/tudi-gui/src/launch.rs:105
+#: crates/tudi-gui/src/launch.rs:106
 msgid "Started {}"
 msgstr ""
 
-#: crates/tudi-gui/src/launch.rs:109
+#: crates/tudi-gui/src/launch.rs:110
 msgid "{} finished"
 msgstr ""
 
-#: crates/tudi-gui/src/launch.rs:110
+#: crates/tudi-gui/src/launch.rs:111
 msgid "{} failed (exit code {})"
 msgstr ""
 
-#: crates/tudi-gui/src/launch.rs:111
+#: crates/tudi-gui/src/launch.rs:112
 msgid "{} was stopped"
 msgstr ""
 
-#: crates/tudi-gui/src/launch.rs:114
+#: crates/tudi-gui/src/launch.rs:115
 msgid "Show Log"
 msgstr ""
 
-#: crates/tudi-gui/src/launch.rs:134
+#: crates/tudi-gui/src/launch.rs:135
 msgid "Added {} to the launchers"
 msgstr ""
 
-#: crates/tudi-gui/src/launch.rs:137
+#: crates/tudi-gui/src/launch.rs:138
 msgid "Already a launcher"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:379
+#: crates/tudi-gui/src/main.rs:385
 msgid "Open a new window"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:383
+#: crates/tudi-gui/src/main.rs:389
 msgid "Start the resident instance without a window"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:385
+#: crates/tudi-gui/src/main.rs:391
 msgid "Quit the resident instance"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:389
+#: crates/tudi-gui/src/main.rs:395
 msgid "Browse remote buckets (Alibaba Cloud OSS, AWS S3)"
 msgstr ""
 
-#: crates/tudi-gui/src/main.rs:394
+#: crates/tudi-gui/src/main.rs:400
 msgid "Import bookmarks and folder history from GTK, autojump and zoxide again"
 msgstr ""
 
@@ -456,99 +464,99 @@ msgstr ""
 msgid "Show the preview below the list"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:120
+#: crates/tudi-gui/src/properties.rs:125
 msgid "Folder"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:121
+#: crates/tudi-gui/src/properties.rs:126
 msgid "Program"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:123
+#: crates/tudi-gui/src/properties.rs:128
 msgid "File"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:124
+#: crates/tudi-gui/src/properties.rs:129
 msgid "Text"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:125
+#: crates/tudi-gui/src/properties.rs:130
 msgid "PDF document"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:126
+#: crates/tudi-gui/src/properties.rs:131
 msgid "Image"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:127
+#: crates/tudi-gui/src/properties.rs:132
 msgid "Video"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:128
+#: crates/tudi-gui/src/properties.rs:133
 msgid "Audio"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:129
+#: crates/tudi-gui/src/properties.rs:134
 msgid "Archive"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:130
+#: crates/tudi-gui/src/properties.rs:135
 msgid "Source code"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:131
+#: crates/tudi-gui/src/properties.rs:136
 msgid "Document"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:132
+#: crates/tudi-gui/src/properties.rs:137
 msgid "Spreadsheet"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:133
+#: crates/tudi-gui/src/properties.rs:138
 msgid "Presentation"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:137
+#: crates/tudi-gui/src/properties.rs:142
 msgid "Link to {}"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:161
+#: crates/tudi-gui/src/properties.rs:166
 msgid "bytes"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:227
+#: crates/tudi-gui/src/properties.rs:232
 msgid "Location"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:228
+#: crates/tudi-gui/src/properties.rs:233
 msgid "Link target"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:233
+#: crates/tudi-gui/src/properties.rs:238
 msgid "Contains"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:243
+#: crates/tudi-gui/src/properties.rs:248
 msgid "Accessed"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:244
+#: crates/tudi-gui/src/properties.rs:249
 msgid "Permissions"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:245
+#: crates/tudi-gui/src/properties.rs:250
 msgid "Owner"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:309
+#: crates/tudi-gui/src/properties.rs:314
 msgid "Not found"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:315
+#: crates/tudi-gui/src/properties.rs:320
 msgid "Selection"
 msgstr ""
 
-#: crates/tudi-gui/src/properties.rs:342
+#: crates/tudi-gui/src/properties.rs:354
 msgid "Counting…"
 msgstr ""
 
@@ -584,156 +592,176 @@ msgstr ""
 msgid "Could not read {}: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1273
-msgid "Double-click a row to expand or collapse"
-msgstr ""
-
-#: crates/tudi-gui/src/remote.rs
+#: crates/tudi-gui/src/remote.rs:1292
 msgid "Show or hide the remote buckets"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1282
+#: crates/tudi-gui/src/remote.rs:1300
+msgid "Double-click a row to expand or collapse"
+msgstr ""
+
+#: crates/tudi-gui/src/remote.rs:1308
 msgid "Back"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1285
+#: crates/tudi-gui/src/remote.rs:1311
 msgid "Reload"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1356 crates/tudi-gui/src/remote.rs:1481 crates/tudi-gui/src/remote.rs:2122
+#: crates/tudi-gui/src/remote.rs:1382 crates/tudi-gui/src/remote.rs:1561 crates/tudi-gui/src/remote.rs:2202
 msgid "Select a bucket in the sidebar."
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1362
+#: crates/tudi-gui/src/remote.rs:1388
 msgid "Load more"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:1573
+#: crates/tudi-gui/src/remote.rs:1653
 msgid "{} accounts"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2047
+#: crates/tudi-gui/src/remote.rs:2127
 msgid "Loading…"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2130
+#: crates/tudi-gui/src/remote.rs:2210
 msgid "This folder is empty."
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2132
+#: crates/tudi-gui/src/remote.rs:2212
 msgid "{} entries; more available"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2134
+#: crates/tudi-gui/src/remote.rs:2214
 msgid "{} entries"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2142
+#: crates/tudi-gui/src/remote.rs:2222
 msgid "bucket: {} · {} objects"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2249
+#: crates/tudi-gui/src/remote.rs:2329
 msgid "Download this file?"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2251
+#: crates/tudi-gui/src/remote.rs:2331
 msgid "{} is {}. Download it to the cache?"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2256
+#: crates/tudi-gui/src/remote.rs:2336
 msgid "Download"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2279
+#: crates/tudi-gui/src/remote.rs:2359
 msgid "Downloading {}…"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2291
+#: crates/tudi-gui/src/remote.rs:2371
 msgid "Downloaded {}"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2294
+#: crates/tudi-gui/src/remote.rs:2374
 msgid "Could not download {}: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/remote.rs:2301
+#: crates/tudi-gui/src/remote.rs:2383
 msgid "Could not open {}: {}"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:167
+#: crates/tudi-gui/src/search.rs:198
 msgid "This folder is not in the search index"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:175
+#: crates/tudi-gui/src/search.rs:206 crates/tudi-gui/src/search.rs:271
 msgid "The search index is not available"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:182
+#: crates/tudi-gui/src/search.rs:213 crates/tudi-gui/src/search.rs:273
 msgid "Cannot start the search index (tudi-indexd)"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:332
+#: crates/tudi-gui/src/search.rs:528
 msgid "Type parts of a name in any order; pinyin and small typos work.\ndir: folders only · in:work below a folder named work · .pdf · <7d or lastmonth · Ctrl+Shift+F: below this folder"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:339
-msgid "“in:” needs a folder name, e.g. in:acme"
-msgstr ""
-
-#: crates/tudi-gui/src/search.rs:340
-msgid "“ext:” needs an extension, e.g. ext:pdf"
-msgstr ""
-
-#: crates/tudi-gui/src/search.rs:342
-msgid "“{}”: dates look like 2025, 2025-06 or 2025-06-15"
-msgstr ""
-
-#: crates/tudi-gui/src/search.rs:346
-msgid "“{}”: months are “mo” (<3mo); for sizes use size>10M"
-msgstr ""
-
-#: crates/tudi-gui/src/search.rs:349
-msgid "“{}”: add a unit: h, d, w, mo or y"
-msgstr ""
-
-#: crates/tudi-gui/src/search.rs:350
-msgid "“{}”: write <7d, >2w or >2025-06"
-msgstr ""
-
-#: crates/tudi-gui/src/search.rs:351
-msgid "“{}”: write size>10M or size<500k"
-msgstr ""
-
-#: crates/tudi-gui/src/search.rs:433
+#: crates/tudi-gui/src/search.rs:532
 msgid "Search files and folders…  (pinyin initials work too)"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:455
+#: crates/tudi-gui/src/search.rs:539
+msgid "“in:” needs a folder name, e.g. in:acme"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:540
+msgid "“ext:” needs an extension, e.g. ext:pdf"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:542
+msgid "“{}”: dates look like 2025, 2025-06 or 2025-06-15"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:546
+msgid "“{}”: months are “mo” (<3mo); for sizes use size>10M"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:549
+msgid "“{}”: add a unit: h, d, w, mo or y"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:550
+msgid "“{}”: write <7d, >2w or >2025-06"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:551
+msgid "“{}”: write size>10M or size<500k"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:695
 msgid "Search everywhere"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:532
+#: crates/tudi-gui/src/search.rs:773
 msgid "In {}"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:698
+#: crates/tudi-gui/src/search.rs:802
+msgid "Recent files — type to search instead"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:804
+msgid "Loading recent files…"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:968 crates/tudi-gui/src/search.rs:1057
+msgid "Updating the index…"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:969
 msgid "No matches"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:706
+#: crates/tudi-gui/src/search.rs:977
 msgid "still indexing, results may be incomplete"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:709
+#: crates/tudi-gui/src/search.rs:980
 msgid "reveal"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:711
+#: crates/tudi-gui/src/search.rs:982 crates/tudi-gui/src/search.rs:1060
 msgid "open"
 msgstr ""
 
-#: crates/tudi-gui/src/search.rs:713
+#: crates/tudi-gui/src/search.rs:984 crates/tudi-gui/src/search.rs:1064
 msgid "terminal"
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:1044
+msgid "No new files yet. Files that appear after {} are listed here."
+msgstr ""
+
+#: crates/tudi-gui/src/search.rs:1062
+msgid "show in folder"
 msgstr ""
 
 #: crates/tudi-gui/src/settings.rs:73
@@ -896,35 +924,35 @@ msgstr ""
 msgid "Clear"
 msgstr ""
 
-#: crates/tudi-gui/src/tabs.rs:344
+#: crates/tudi-gui/src/tabs.rs:359
 msgid "Close Tab (Ctrl+W)"
 msgstr ""
 
-#: crates/tudi-gui/src/tabs.rs:368
+#: crates/tudi-gui/src/tabs.rs:383
 msgid "New Tab (Ctrl+T)"
 msgstr ""
 
-#: crates/tudi-gui/src/tabs.rs:887
+#: crates/tudi-gui/src/tabs.rs:902
 msgid "New Tab"
 msgstr ""
 
-#: crates/tudi-gui/src/tabs.rs:889
+#: crates/tudi-gui/src/tabs.rs:904
 msgid "Move to Other Side"
 msgstr ""
 
-#: crates/tudi-gui/src/tabs.rs:890
+#: crates/tudi-gui/src/tabs.rs:905
 msgid "Stop Side by Side"
 msgstr ""
 
-#: crates/tudi-gui/src/tabs.rs:892
+#: crates/tudi-gui/src/tabs.rs:907
 msgid "Open Side by Side"
 msgstr ""
 
-#: crates/tudi-gui/src/tabs.rs:896
+#: crates/tudi-gui/src/tabs.rs:911
 msgid "Close Tab"
 msgstr ""
 
-#: crates/tudi-gui/src/tabs.rs:898
+#: crates/tudi-gui/src/tabs.rs:913
 msgid "Close Other Tabs"
 msgstr ""
 
@@ -996,7 +1024,7 @@ msgid_plural "Copied {} paths"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tudi-gui/src/actions.rs:392
+#: crates/tudi-gui/src/actions.rs:393
 msgid "Moved {} item to the trash"
 msgid_plural "Moved {} items to the trash"
 msgstr[0] ""
@@ -1020,13 +1048,13 @@ msgid_plural "{} opens"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tudi-gui/src/browser.rs:1646 crates/tudi-gui/src/properties.rs:167
+#: crates/tudi-gui/src/browser.rs:1770 crates/tudi-gui/src/properties.rs:172
 msgid "{} file"
 msgid_plural "{} files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tudi-gui/src/browser.rs:1649 crates/tudi-gui/src/properties.rs:172
+#: crates/tudi-gui/src/browser.rs:1773 crates/tudi-gui/src/properties.rs:177
 msgid "{} folder"
 msgid_plural "{} folders"
 msgstr[0] ""
@@ -1068,7 +1096,7 @@ msgid_plural "{} days ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tudi-gui/src/preview.rs:240 crates/tudi-gui/src/properties.rs:314
+#: crates/tudi-gui/src/preview.rs:240 crates/tudi-gui/src/properties.rs:319
 msgid "{} item"
 msgid_plural "{} items"
 msgstr[0] ""
@@ -1080,15 +1108,27 @@ msgid_plural "{} items selected"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tudi-gui/src/properties.rs:178
+#: crates/tudi-gui/src/properties.rs:183
 msgid "{} item could not be read"
 msgid_plural "{} items could not be read"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tudi-gui/src/search.rs:700
+#: crates/tudi-gui/src/search.rs:665
+msgid "{} new file"
+msgid_plural "{} new files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tudi-gui/src/search.rs:971
 msgid "{} result"
 msgid_plural "{} results"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tudi-gui/src/search.rs:1050
+msgid "{} new file since {}"
+msgid_plural "{} new files since {}"
 msgstr[0] ""
 msgstr[1] ""
 
