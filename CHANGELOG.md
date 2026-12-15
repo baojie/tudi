@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.7 — 2026-12-14
+
+- Right-click a file: "Open With" lists the applications that can open
+  it, the default one first and marked "(default)". "Other
+  Application…" lists every application, with a search field and
+  "Always use for .pdf files" to make the choice the default (in the
+  desktop's `mimeapps.list`, so other programs follow it too). With
+  several files selected, only the applications that can open all of
+  them are listed.
+- The properties dialog shows which application opens a file by default
+  ("Opens with").
+
 ## 0.2.6 — 2026-12-14
 
 - Recent files: "Recent files" above the folder tree (or `Ctrl+Shift+R`)
