@@ -67,6 +67,11 @@ UNITS="$HOME/.config/systemd/user"
 mkdir -p "$UNITS"
 sed "s|^ExecStart=/usr/bin/|ExecStart=$PREFIX/bin/|" "$ROOT/data/tudi-indexd.service" > "$UNITS/tudi-indexd.service"
 systemctl --user daemon-reload 2>/dev/null || true
+# The index daemon was stopped above; if it runs as a service, start the
+# new one now (a clean stop does not trigger Restart=on-failure).
+if systemctl --user is-enabled -q tudi-indexd 2>/dev/null; then
+    systemctl --user restart tudi-indexd 2>/dev/null || true
+fi
 gtk-update-icon-cache -q -t "$PREFIX/share/icons/hicolor" 2>/dev/null || true
 
 if [ "${1:-}" = "--pin" ] && command -v gsettings >/dev/null; then
