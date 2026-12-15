@@ -109,7 +109,7 @@ const CSS: &str = "
 .tudi-crumb:drop(active) { background-color: alpha(@accent_bg_color, 0.25); }
 .tudi-tab-close { min-width: 20px; min-height: 20px; padding: 0; }
 .tudi-tab-add { min-width: 24px; min-height: 24px; padding: 0 4px; margin-bottom: 2px; }
-.tudi-search { padding: 10px; box-shadow: 0 8px 28px alpha(black, 0.25); }
+.tudi-search { padding: 10px; box-shadow: 0 8px 28px alpha(black, 0.25); background-color: @popover_bg_color; }
 .tudi-search-results > row { padding: 3px 6px; }
 .tudi-search-scope { padding: 0 2px 0 8px; border-radius: 999px; background: alpha(@accent_bg_color, 0.15); }
 .tudi-bar-button { font-weight: normal; padding: 2px 8px; min-height: 0; }
