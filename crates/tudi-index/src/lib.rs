@@ -16,6 +16,7 @@
 pub mod fsinfo;
 pub mod matcher;
 pub mod query;
+pub mod recent;
 pub mod scan;
 pub mod snapshot;
 
@@ -154,6 +155,8 @@ pub struct Index {
     /// Bumped whenever node ids change (compaction), so data keyed by node
     /// id that was built from a copy can be checked before use.
     generation: u64,
+    /// Entries first seen after the index was built ([`recent`]).
+    pub arrivals: recent::Arrivals,
 }
 
 impl Index {
@@ -327,6 +330,9 @@ impl Index {
                 }
                 _ => {
                     let c = self.push(dir, e, 0);
+                    if self.arrivals.recording {
+                        self.arrivals.record(c, pack_mtime(recent::now()));
+                    }
                     keep.insert(c);
                     if e.kind == Kind::Dir {
                         new_dirs.push(c);
@@ -421,6 +427,20 @@ impl Index {
             .map(|(p, r)| (p.clone(), remap[*r as usize]))
             .collect();
         out.generation = self.generation + 1;
+        out.arrivals = recent::Arrivals {
+            recording: self.arrivals.recording,
+            since: self.arrivals.since,
+            list: self
+                .arrivals
+                .list
+                .iter()
+                .filter(|a| remap[a.node as usize] != NONE)
+                .map(|a| recent::Arrival {
+                    node: remap[a.node as usize],
+                    seen: a.seen,
+                })
+                .collect(),
+        };
         *self = out;
     }
 }

@@ -10,8 +10,13 @@
 //! nodes × 24 bytes (parent u32, name_off u32, name_len u16, kind u8,
 //!                   flags u8, mtime u32, size u64)
 //! names bytes
+//! (version 2) arrivals: recording_since u32 | count u32 |
+//!             count × (node u32, seen u32)
 //! crc32 of everything above
 //! ```
+//!
+//! Version 1 files (no arrivals) are still read; the file name keeps
+//! `v1`, so an upgrade does not rescan.
 
 use std::io::{self, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -20,16 +25,21 @@ use std::path::{Path, PathBuf};
 use crate::{Index, NONE, Node};
 
 const MAGIC: &[u8; 8] = b"TUDIIDX\0";
-/// Bump when the layout changes; older snapshots are then ignored.
-pub const VERSION: u32 = 1;
+/// The layout written. Bump when it changes.
+pub const VERSION: u32 = 2;
+/// Oldest layout still read.
+const OLDEST: u32 = 1;
+/// In the file name; bump only for a layout that cannot read older files
+/// (a new name makes the daemon rescan).
+const FILE_VERSION: u32 = 1;
 
-/// Default snapshot path: `$XDG_CACHE_HOME/tudi/index-v{VERSION}.bin`.
+/// Default snapshot path: `$XDG_CACHE_HOME/tudi/index-v{FILE_VERSION}.bin`.
 pub fn default_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
-    Some(base.join(format!("tudi/index-v{VERSION}.bin")))
+    Some(base.join(format!("tudi/index-v{FILE_VERSION}.bin")))
 }
 
 /// Writes through to `inner` while computing the CRC32.
@@ -78,6 +88,12 @@ pub fn write_to(ix: &Index, out: impl Write) -> io::Result<()> {
         w.write_all(&rec)?;
     }
     w.write_all(&ix.names)?;
+    w.write_all(&ix.arrivals.since.to_le_bytes())?;
+    w.write_all(&(ix.arrivals.list.len() as u32).to_le_bytes())?;
+    for a in &ix.arrivals.list {
+        w.write_all(&a.node.to_le_bytes())?;
+        w.write_all(&a.seen.to_le_bytes())?;
+    }
     let crc = w.hasher.clone().finalize();
     w.inner.write_all(&crc.to_le_bytes())?;
     w.inner.flush()
@@ -131,7 +147,8 @@ pub fn decode(b: &[u8]) -> io::Result<Index> {
     if r.take(8)? != MAGIC {
         return Err(bad("not a tudi index"));
     }
-    if r.u32()? != VERSION {
+    let version = r.u32()?;
+    if !(OLDEST..=VERSION).contains(&version) {
         return Err(bad("other index version"));
     }
     let n = usize::try_from(r.u64()?).map_err(|_| bad("size"))?;
@@ -160,6 +177,21 @@ pub fn decode(b: &[u8]) -> io::Result<Index> {
         });
     }
     ix.names = r.take(names_len)?.to_vec();
+    if version >= 2 {
+        ix.arrivals.since = r.u32()?;
+        let count = r.u32()? as usize;
+        if count.checked_mul(8).is_none_or(|x| x > body.len()) {
+            return Err(bad("arrival count"));
+        }
+        for _ in 0..count {
+            let node = r.u32()?;
+            let seen = r.u32()?;
+            if node as usize >= n {
+                return Err(bad("arrival out of range"));
+            }
+            ix.arrivals.list.push(crate::recent::Arrival { node, seen });
+        }
+    }
     // Validate and rebuild child lists (parent-before-child order).
     ix.first_child = vec![NONE; n];
     ix.next_sibling = vec![NONE; n];
@@ -223,6 +255,7 @@ mod tests {
             mtime: 1_800_000_000,
         };
         let (d, _) = ix.apply_listing(r, &[e("a", Kind::Dir), e("合同.xlsx", Kind::File)]);
+        ix.arrivals.start(1_900_000_000);
         ix.apply_listing(d[0], &[e("x", Kind::File)]);
         ix
     }
@@ -234,8 +267,27 @@ mod tests {
         assert_eq!(back.nodes, ix.nodes);
         assert_eq!(back.names, ix.names);
         assert_eq!(back.roots, ix.roots);
+        assert_eq!(back.arrivals.list, ix.arrivals.list);
+        assert_eq!(back.arrivals.list.len(), 1);
+        assert_eq!(back.arrivals.since, ix.arrivals.since);
+        assert!(!back.arrivals.recording, "the daemon turns recording on");
         assert!(back.find(Path::new("/w/a/x")).is_some());
         assert_eq!(back.len(), ix.len());
+    }
+
+    #[test]
+    fn version_1_files_still_load() {
+        // A version 1 file: version 1, no arrivals section.
+        let ix = sample();
+        let mut b = encode(&ix);
+        b.truncate(b.len() - 4 - 8 - 8 * ix.arrivals.list.len());
+        b[8..12].copy_from_slice(&1u32.to_le_bytes());
+        let crc = crc32fast::hash(&b);
+        b.extend_from_slice(&crc.to_le_bytes());
+        let back = decode(&b).unwrap();
+        assert_eq!(back.nodes, ix.nodes);
+        assert!(back.arrivals.list.is_empty());
+        assert_eq!(back.arrivals.since, 0);
     }
 
     #[test]
