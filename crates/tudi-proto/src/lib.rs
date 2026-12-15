@@ -35,6 +35,11 @@ pub enum Request {
     },
     /// The frecency store changed; reload weights.
     FrecencyChanged,
+    /// Files that appeared most recently, wherever they are.
+    Recent {
+        limit: u32,
+        show_hidden: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -94,6 +99,36 @@ pub enum Response {
     Status(Status),
     Ok,
     Error(String),
+    Recent {
+        /// Newest first.
+        items: Vec<RecentItem>,
+        /// Unix seconds since when new files are noticed (0: not yet).
+        since: i64,
+        /// The index is still catching up (first scan or the reconcile
+        /// after a start): the list may be incomplete.
+        partial: bool,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RecentItem {
+    /// Absolute path bytes.
+    pub path: Vec<u8>,
+    pub kind: u8,
+    pub size: u64,
+    pub mtime: i64,
+    /// Unix seconds when the index first saw it.
+    pub seen: i64,
+    /// The outermost folder that appeared together with it (an extracted
+    /// or copied tree), absolute path bytes; empty if none.
+    pub batch: Vec<u8>,
+}
+
+impl RecentItem {
+    pub fn path(&self) -> PathBuf {
+        use std::os::unix::ffi::OsStringExt;
+        PathBuf::from(std::ffi::OsString::from_vec(self.path.clone()))
+    }
 }
 
 /// `$XDG_RUNTIME_DIR/tudi/indexd.sock` (falls back to `/tmp/tudi-$UID`).
@@ -175,9 +210,15 @@ mod tests {
         let mut buf = Vec::new();
         write_frame(&mut buf, &req).unwrap();
         write_frame(&mut buf, &Request::Status).unwrap();
+        let recent = Request::Recent {
+            limit: 500,
+            show_hidden: false,
+        };
+        write_frame(&mut buf, &recent).unwrap();
         let mut r = &buf[..];
         assert_eq!(read_frame::<Request>(&mut r).unwrap(), req);
         assert_eq!(read_frame::<Request>(&mut r).unwrap(), Request::Status);
+        assert_eq!(read_frame::<Request>(&mut r).unwrap(), recent);
         assert!(read_frame::<Request>(&mut r).is_err(), "end of stream");
     }
 

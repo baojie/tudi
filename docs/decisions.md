@@ -876,3 +876,34 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   is on the first target only). Links to folders still sort among files
   ("directories first" is decided from the listing); sorting them with
   folders would need a re-sort after metadata and is left for later.
+
+## ADR-043: Recent files are the files the index first saw lately, not the newest mtimes
+
+- **Context.** The maintainer wants one place that shows the files that
+  appeared lately, wherever they are (2026-12-14: "tudi要个地方看最近出现
+  的文件，不管在哪里"): downloads, copies, extracted archives, files
+  agents write. Such files often keep an old `mtime` (`cp -p`, `unzip`,
+  `tar`, `mv`), so sorting by `mtime` misses them; `btime` is not kept by
+  every filesystem and changes on copy-back. On puti the daemon was also
+  not running between uses, so the index was weeks old.
+- **Decision.** The index records when it first sees an entry
+  (`Index::arrivals`, `recent.rs`): every node a listing adds while the
+  daemon runs, never the nodes of a first scan or a newly configured root
+  (scanned apart and grafted). They are kept 30 days, at most 200,000, in
+  the snapshot (layout version 2, same file name). `Request::Recent`
+  returns the newest files with their outermost new ancestor folder; the
+  GUI folds bursts of 5 or more files from one folder into one row. The
+  entry point is "Recent files" above the folder tree (`Ctrl+Shift+R`)
+  and `tudi recent`. Replies say `partial` until the daemon's startup
+  pass is done, and the card shows "Updating the index…" and asks again.
+  `install-user.sh` restarts the `tudi-indexd` service after an install
+  when it is enabled (it stopped it, and a clean exit is not restarted).
+- **Consequences.** Nothing shows until files appear after the upgrade;
+  only what lies under the index roots is seen, never remote or FUSE
+  mounts (not crossed by the index). How soon a file shows depends on
+  how the index learns of it: at once with the fanotify helper, else on
+  the next reconcile. Moving or renaming a folder inside the index makes
+  everything in it "new" at the new place (folded into one row). The
+  daemon must run to notice anything, so it should run as the user
+  service (`systemctl --user enable --now tudi-indexd`).
+

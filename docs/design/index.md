@@ -25,8 +25,9 @@ folder is listed again for another reason.)
 
 ## Snapshots
 
-`snapshot::write_to` streams magic, version, roots, nodes, names and a
-CRC32; `save` writes a temp file, fsyncs and renames. `load` checks magic,
+`snapshot::write_to` streams magic, version, roots, nodes, names, the
+arrivals (version 2) and a CRC32; version 1 files are still read (the file
+name stays `index-v1.bin`, so upgrading does not rescan); `save` writes a temp file, fsyncs and renames. `load` checks magic,
 version, checksum and structure (names in range, parents before children)
 and rebuilds the child lists. `$XDG_CACHE_HOME/tudi/index-v1.bin`.
 
@@ -55,11 +56,29 @@ and rebuilds the child lists. `$XDG_CACHE_HOME/tudi/index-v1.bin`.
   `mallopt(M_MMAP_THRESHOLD, 1 MiB)` at start keeps large buffers in their
   own mappings, so they are returned when freed (`tune_allocator`).
 
+## Recent files
+
+`recent.rs` (ADR-043): `Index::arrivals` records each node that
+`apply_listing` adds while `recording` is on, with the time it was first
+seen. The daemon turns recording on at start; a fresh build (no snapshot,
+or a new root) scans into a separate index and grafts it, which records
+nothing, so the first scan does not count every file as new. Arrivals
+are kept 30 days, at most 200,000; compaction remaps them; a rescan of a
+root carries them over by path. `recent::recent` walks them newest first
+and returns files (not folders), skipping dead nodes, hidden paths (unless
+asked) and offline roots, each with its outermost ancestor folder that
+is itself an arrival (the batch: an extracted or copied tree). New files
+are noticed as fast as the index notices changes (fanotify live, inotify
+on frequent folders, otherwise the periodic reconcile); moving a folder
+within the index makes its contents new at the new place.
+
 ## Protocol
 
 `tudi-proto`: `$XDG_RUNTIME_DIR/tudi/indexd.sock`, frames of a `u32` length
 plus `postcard`. Requests: `Query`, `Status`, `Rescan`, `Stop`,
-`ListingHint`, `FrecencyChanged`. Clients: the GUI's search thread (also
+`ListingHint`, `FrecencyChanged`, `Recent` (new variants go last, so the
+encoding of the others does not change). `partial` in replies means a
+root is being scanned or the startup pass has not finished. Clients: the GUI's search thread (also
 sends hints) and `tudi q` / `tudi index` in the GIO-only launcher; both
 start the daemon on demand. `systemctl --user enable tudi-indexd` (or the
 settings switch) starts it at login instead.

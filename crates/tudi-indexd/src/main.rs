@@ -79,6 +79,9 @@ struct Shared {
     save_lock: Mutex<()>,
     /// Wakes the refresher thread.
     refresh: Mutex<mpsc::Sender<()>>,
+    /// The startup pass (scan or reconcile of every root) is done: until
+    /// then results may miss recent changes.
+    caught_up: AtomicBool,
 }
 
 enum Update {
@@ -246,10 +249,14 @@ fn scan_root(sh: &Shared, r: &RootCfg, cancel: &AtomicBool) {
     );
     {
         let mut e = sh.engine.write().unwrap();
+        let mut carried = Vec::new();
         if let Some(old) = root_node(&e.ix, &r.path) {
+            carried = e.ix.arrivals_below(old);
             e.ix.remove_root(old);
         }
         e.ix.graft(&tmp);
+        // A rescan replaces the nodes, not what is new.
+        e.ix.restore_arrivals(carried);
         if e.ix.needs_compaction() {
             e.ix.compact();
         }
@@ -423,6 +430,7 @@ fn updater(sh: Arc<Shared>, rx: mpsc::Receiver<Update>, snap: PathBuf) {
         .map(|(r, _)| r.path.clone())
         .collect();
     set_state(&sh, "ready");
+    sh.caught_up.store(true, Ordering::Relaxed);
     if dirty {
         save(&sh, &snap);
         dirty = false;
@@ -596,6 +604,7 @@ fn updater(sh: Arc<Shared>, rx: mpsc::Receiver<Update>, snap: PathBuf) {
                 e.ix.compact();
                 dirty = true;
             }
+            e.ix.arrivals.prune(crate::now());
         }
         set_state(&sh, "ready");
         // Small changes (helper, hints, inotify): searchable at once; search
@@ -606,6 +615,13 @@ fn updater(sh: Arc<Shared>, rx: mpsc::Receiver<Update>, snap: PathBuf) {
             last_save = Instant::now();
         }
     }
+}
+
+/// Whether answers may miss changes: a root is being scanned, or the
+/// startup pass has not finished (a snapshot from long ago is being
+/// brought up to date).
+fn partial(sh: &Shared) -> bool {
+    !sh.caught_up.load(Ordering::Relaxed) || *sh.state.lock().unwrap() == "scanning"
 }
 
 fn handle(sh: &Shared, req: Request, snap: &Path) -> Response {
@@ -670,12 +686,11 @@ fn handle(sh: &Shared, req: Request, snap: &Path) -> Response {
                     }
                 })
                 .collect();
-            let state = sh.state.lock().unwrap().clone();
             Response::Results {
                 id,
                 items,
                 elapsed_us: t.elapsed().as_micros().min(u128::from(u32::MAX)) as u32,
-                partial: state == "scanning",
+                partial: partial(sh),
                 hints: q.hints.iter().map(ToString::to_string).collect(),
             }
         }
@@ -733,6 +748,43 @@ fn handle(sh: &Shared, req: Request, snap: &Path) -> Response {
                 .collect();
             let _ = sh.updates.lock().unwrap().send(Update::Hint(dir, entries));
             Response::Ok
+        }
+        Request::Recent { limit, show_hidden } => {
+            let e = sh.engine.read().unwrap();
+            let offline: Vec<u32> = sh
+                .offline
+                .lock()
+                .unwrap()
+                .iter()
+                .filter_map(|p| root_node(&e.ix, p))
+                .collect();
+            let items =
+                tudi_index::recent::recent(&e.ix, limit.min(5000) as usize, show_hidden, &offline)
+                    .into_iter()
+                    .map(|r| {
+                        let n = e.ix.nodes[r.node as usize];
+                        tudi_proto::RecentItem {
+                            path: e.ix.path(r.node).as_os_str().as_bytes().to_vec(),
+                            kind: n.kind,
+                            size: n.size,
+                            mtime: tudi_index::unpack_mtime(n.mtime),
+                            seen: tudi_index::unpack_mtime(r.seen),
+                            batch: r
+                                .batch
+                                .map(|b| e.ix.path(b).as_os_str().as_bytes().to_vec())
+                                .unwrap_or_default(),
+                        }
+                    })
+                    .collect();
+            let since = match e.ix.arrivals.since {
+                0 => 0,
+                s => tudi_index::unpack_mtime(s),
+            };
+            Response::Recent {
+                items,
+                since,
+                partial: partial(sh),
+            }
         }
         Request::Stop => {
             sh.stop.store(true, Ordering::Relaxed);
@@ -866,7 +918,10 @@ fn main() -> anyhow::Result<()> {
 
     // Serve the snapshot at once; the updater reconciles it.
     let t = Instant::now();
-    let ix = snapshot::load(&snap).unwrap_or_default();
+    let mut ix = snapshot::load(&snap).unwrap_or_default();
+    // From now on, entries the index has not seen before are recorded as
+    // new (recent files); the first scan of a root records nothing.
+    ix.arrivals.start(now());
     tudi_index::release_free_memory();
     if !ix.is_empty() {
         tracing::info!("loaded snapshot: {} entries in {:?}", ix.len(), t.elapsed());
@@ -892,6 +947,7 @@ fn main() -> anyhow::Result<()> {
         helper: Arc::default(),
         save_lock: Mutex::new(()),
         refresh: Mutex::new(refresh_tx),
+        caught_up: AtomicBool::new(false),
     });
 
     // Live events from the fanotify helper, if installed.

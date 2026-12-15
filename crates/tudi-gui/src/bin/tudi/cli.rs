@@ -3,6 +3,7 @@
 //! ```text
 //! tudi q [--json] [-n N] [--dir] [--hidden] [--in DIR] [--] QUERY...
 //! tudi index status|rescan|stop
+//! tudi recent [-n N] [--hidden]   # files that appeared lately, newest first
 //! tudi visit DIR                # record a visit in the folder history
 //! tudi init bash|zsh|fish [--cmd NAME] [--hook]
 //! ```
@@ -25,6 +26,7 @@ pub fn run(args: &[String]) -> Option<u8> {
     match args.first().map(String::as_str) {
         Some("q") => Some(query(&args[1..])),
         Some("index") => Some(index(&args[1..])),
+        Some("recent") => Some(recent(&args[1..])),
         Some("visit") => Some(visit(&args[1..])),
         Some("init") => Some(init(&args[1..])),
         _ => None,
@@ -143,7 +145,7 @@ fn query(args: &[String]) -> u8 {
         eprintln!("tudi: {h} (ignored)");
     }
     if partial {
-        eprintln!("tudi: the index is still being built; results may be incomplete");
+        eprintln!("tudi: the index is still catching up; results may be incomplete");
     }
     let out = std::io::stdout();
     let mut out = out.lock();
@@ -169,6 +171,66 @@ fn query(args: &[String]) -> u8 {
         }
     }
     u8::from(items.is_empty())
+}
+
+/// `tudi recent`: when each file appeared and its path, newest first.
+fn recent(args: &[String]) -> u8 {
+    let (mut hidden, mut limit) = (false, 50u32);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--hidden" => hidden = true,
+            "-n" => match it.next().and_then(|n| n.parse().ok()) {
+                Some(n) => limit = n,
+                None => return recent_usage(),
+            },
+            _ => return recent_usage(),
+        }
+    }
+    let Some(mut c) = connect(true) else {
+        eprintln!("tudi: cannot reach the index daemon (tudi-indexd)");
+        return 1;
+    };
+    let req = Request::Recent {
+        limit,
+        show_hidden: hidden,
+    };
+    let (items, since, partial) = match c.call(&req) {
+        Ok(Response::Recent {
+            items,
+            since,
+            partial,
+        }) => (items, since, partial),
+        _ => {
+            eprintln!("tudi: the index daemon did not answer (an older tudi-indexd?)");
+            return 1;
+        }
+    };
+    let time = |t: i64| {
+        glib::DateTime::from_unix_local(t)
+            .and_then(|d| d.format("%Y-%m-%d %H:%M"))
+            .map(|s| s.to_string())
+            .unwrap_or_default()
+    };
+    if partial {
+        eprintln!("tudi: the index is still catching up; the list may be incomplete");
+    }
+    if since > 0 {
+        eprintln!("tudi: new files are noticed since {}", time(since));
+    }
+    let out = std::io::stdout();
+    let mut out = out.lock();
+    for it in &items {
+        let _ = write!(out, "{}  ", time(it.seen));
+        let _ = out.write_all(&it.path);
+        let _ = out.write_all(b"\n");
+    }
+    u8::from(items.is_empty())
+}
+
+fn recent_usage() -> u8 {
+    eprintln!("usage: tudi recent [-n N] [--hidden]");
+    2
 }
 
 fn index(args: &[String]) -> u8 {
