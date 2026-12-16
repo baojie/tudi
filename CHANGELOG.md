@@ -152,7 +152,23 @@
 - Fix: opening a folder from outside (`tudi PATH`) could leave it at the
   edge of the folder tree or out of view; it is now shown in the middle.
 - Preview pane (`Alt+P` or the header-bar button): shows the selected
-  image, the start of a text file, or the item's details.
+  image, the start of a text file, or the item's details. Markdown is
+  rendered, code (also in Markdown) is highlighted, and a video shows its
+  first frame (needs the GStreamer plugins the `.deb` recommends).
+- New installations sort by modification time, newest first.
+- Every mounted disk is a root in the folder tree, also those mounted
+  through `fstab` (such as `/data`).
+- `tudi-fanotify`, an optional package with a small system service: the
+  search index learns of changes anywhere on the disk in under a second.
+  Without it tudi works as before. See `docs/design/fanotify.md`.
+- The index daemon needs much less memory while it refreshes the search
+  data (about 1.5 times its size at the peak, 4 times before), and no
+  longer indexes new excluded folders such as `node_modules`.
+- `scripts/install-deps.sh` installs what building tudi needs.
+- Fix: double-clicking a row while a slow folder was still loading opened
+  a wrong path.
+- Fix: folders that could not be opened no longer show up among the
+  frequent folders.
 
 ## 0.1.2 — 2026-11-20
 

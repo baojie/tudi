@@ -3,19 +3,28 @@
 What each release added, with screenshots of the new features. The full
 list of changes is in [`CHANGELOG.md`](../CHANGELOG.md). Screenshots are
 made with `scripts/screenshots.py` from a demo home folder in a sandbox,
-so they show no real files.
+so they show no real files. Those of 0.2.0 to 0.2.7 were taken with 0.2.8,
+so they also show a few later additions.
 
 ## 0.2.8 — 2026-12-15
 
 - `Shift`+right-click a file sets its default application, and
   right-click → "Open With" has a check box to make the application you
   pick the default.
+- Fixes: the default is set for the type a file really has, also when its
+  name has no extension; a right click between two rows acts on the row.
+
+![The default application for PDF files, after Shift+right-click](screenshots/0.2.8-2.png)
+
+![The Open With menu with its check box](screenshots/0.2.8.png)
 
 ## 0.2.7 — 2026-12-14
 
 - Right-click → "Open With": pick the application, see which one is the
   default, and change the default ("Other Application…" → "Always use
   for …"). Properties show the default application.
+
+![Choosing an application](screenshots/0.2.7.png)
 
 ## 0.2.6 — 2026-12-14
 
@@ -26,12 +35,16 @@ so they show no real files.
 - The search card says when the index is still updating, instead of
   showing no results.
 
+![Recent files](screenshots/0.2.6.png)
+
 ## 0.2.5 — 2026-12-14
 
 - Symlinks stand out: a link is drawn in teal in the shape of what it
   points to (a teal folder, a teal page) with an arrow badge, and a
   broken link is red with a cross. Links to folders now look like
   folders, in the list and in the folder tree.
+
+![A linked folder and file in teal, a broken link in red](screenshots/0.2.5.png)
 
 ## 0.2.4 — 2026-12-13
 
@@ -70,10 +83,19 @@ on a dead network mount.
   Google Drive, WebDAV, FTP) below the local tree, listed page by page.
 - Undo (`Ctrl+Z`) for moves, copies, renames, trashing and new items;
   replace / skip / keep both when names collide.
-- A preview pane, right of or below the list; a clickable path bar.
+- A preview pane (`Alt+P`), right of or below the list: images, rendered
+  Markdown, highlighted code, the first frame of a video.
+- A clickable path bar; every mounted disk in the folder tree; newest files
+  first by default.
+- An optional system service (`tudi-fanotify`) that keeps the search index
+  up to date within a second.
 - A dead `sshfs` or other network mount no longer freezes the window: it
   is shown as not responding. A watchdog writes
   `~/.local/state/tudi/hang-*.log` if the interface ever stalls.
+
+![The preview pane with a Markdown file](screenshots/0.2.0.png)
+
+![Copying onto an existing name](screenshots/0.2.0-2.png)
 
 ## 0.1.2 — 2026-11-20
 

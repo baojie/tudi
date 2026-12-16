@@ -8,16 +8,56 @@ A fast, two-pane (folder tree + details list) file browser for Linux
 memory-driven search — type the fragments you remember, in any order — and
 keyboard-reachable bookmarks.
 
-**Status:** 0.1.2, a preview: browsing with tabs and a side-by-side view,
-thumbnails, live updates, folder history, memory search, bookmarks and
-launchers work; remote buckets (Alibaba Cloud OSS, AWS S3, Backblaze B2,
-Dropbox, Google Drive, WebDAV, FTP) appear in the sidebar tree and their contents in the
-details list, a page at a time; the fanotify helper and the polished
-release are planned (see `docs/PLAN.md` and `CHANGELOG.md`).
+![tudi: folder tree, tabs, symlinks in teal and a Markdown preview](docs/screenshots/readme.png)
 
-![tudi 0.1.2: tabs on two sides, thumbnails on the right](docs/screenshots/0.1.2.png)
+**Status:** 0.2.8, a preview that is in daily use. The polish for a first
+stable release is still to come (see [`docs/PLAN.md`](docs/PLAN.md)).
+
+## Features
+
+- **Memory search** (`Ctrl+P`): name fragments in any order, pinyin, typos
+  forgiven, filters such as `.pdf`, `<7d`, `size>10M`
+  ([query syntax](docs/query-syntax.md)); about 10 ms on two million entries.
+- **Recent files** (`Ctrl+Shift+R`): what appeared lately, wherever it is,
+  even when a copy or an archive kept an old date.
+- **Tabs and two sides** (`Ctrl+T`, `Ctrl+\`), thumbnails (`Ctrl+2`), a
+  clickable path bar, drag and drop, and undo (`Ctrl+Z`).
+- **Preview pane** (`Alt+P`): images, Markdown, highlighted code, the first
+  frame of a video.
+- **Open With**: pick the application or change the default;
+  `Shift`+right-click goes straight to the default.
+- **Bookmarks bar** with your bookmarks, launchers for scripts and
+  programs, and the folders you use most.
+- **Remote buckets** in the sidebar: Alibaba Cloud OSS, AWS S3, Backblaze
+  B2, Dropbox, Google Drive, WebDAV and FTP, a page at a time.
+- **Stays responsive**: folders are read off the main thread, and a dead
+  network mount is shown as not responding instead of freezing the window.
+- Eleven interface languages.
+
+| Recent files | Open With |
+|---|---|
+| ![Recent files: the newest files with their folders](docs/screenshots/0.2.6.png) | ![Choosing an application for a PDF](docs/screenshots/0.2.7.png) |
 
 What each release added, with screenshots: [`docs/releases.md`](docs/releases.md).
+Every change: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Download
+
+Packages for Ubuntu 24.04 or newer (and other distributions with GTK ≥ 4.14
+and libadwaita ≥ 1.5) are on the
+[Releases page](https://github.com/baojie/tudi/releases/latest):
+
+```sh
+# Debian / Ubuntu: installs the dependencies too
+sudo apt install ./tudi_0.2.8-1_amd64.deb
+
+# any distribution: unpack into ~/.local (needs ~/.local/bin in PATH)
+tar -xzf tudi-0.2.8-x86_64-linux.tar.gz -C ~/.local --strip-components=1
+```
+
+`tudi-fanotify` is an optional system service: with it, changes anywhere on
+the disk reach the search index in under a second instead of within
+minutes ([how it works](docs/design/fanotify.md)).
 
 ## Building
 
@@ -33,19 +73,6 @@ cargo build --workspace
 cargo run -p tudi-gui
 ```
 
-### Download
-
-Packages for Ubuntu 24.04 or newer (and other distributions with GTK ≥ 4.14
-and libadwaita ≥ 1.5) are on the Releases page:
-
-```sh
-# Debian / Ubuntu: installs the dependencies too
-sudo apt install ./tudi_0.1.2-1_amd64.deb
-
-# any distribution: unpack into ~/.local (needs ~/.local/bin in PATH)
-tar -xzf tudi-0.1.2-x86_64-linux.tar.gz -C ~/.local --strip-components=1
-```
-
 ### Install from source for your user
 
 ```sh
@@ -53,7 +80,7 @@ scripts/install-user.sh --pin     # ~/.local/bin, menu entry, icon; --pin adds i
 scripts/install-user.sh --uninstall
 ```
 
-### Usage
+## Usage
 
 ```sh
 tudi                 # open a window (last folder), or raise the running one
