@@ -9,7 +9,10 @@ Builds a demo home folder (made-up names, no real files), mounts it at
 the real user shows), runs the given tudi-gui in a private headless
 gnome-shell (scripts/headless.sh) with that home and fresh config/state, drives it with TUDI_DEV_SCRIPT and renders
 the window to OUT_DIR/VERSION[-N].png. Each version's script shows what
-that release added. The image pixels are generated here (no Pillow).
+that release added; VERSION "readme" makes the picture at the top of the
+README. The image pixels are generated here (no Pillow). The applications
+in the "Open With" shots are made up too (APPS), so the shots do not show
+what is installed here.
 """
 
 import os
@@ -17,6 +20,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -108,6 +112,96 @@ def demo_home(home):
             os.utime(os.path.join(top, n), (MTIME, MTIME))
 
 
+NOTES = """# Website relaunch
+
+Notes from Tuesday, **still open** items first.
+
+## To do
+
+- [x] New logo in `assets/`
+- [x] Move the blog to static pages
+- [ ] Check the contact form
+- [ ] Redirects for the old addresses
+
+## Build
+
+```rust
+fn main() {
+    // Every page below src/
+    for page in load_pages("src") {
+        write(&page);
+    }
+}
+```
+
+| Page    | Owner | Due   |
+|---------|-------|-------|
+| Home    | Ana   | 10 Nov |
+| Contact | Ben   | 12 Nov |
+
+> Keep every page below 100 kB.
+"""
+
+
+def version_key(version):
+    """Releases in order; "readme" shows the current state."""
+    if version == "readme":
+        return (999,)
+    return tuple(int(x) for x in version.split("."))
+
+
+def demo_extras(home, version):
+    """What the shots from 0.2.0 on need besides demo_home: text to preview,
+    and from 0.2.5 on symlinks."""
+    changed = [os.path.join(home, "Projects/website/NOTES.md")]
+    with open(changed[0], "w") as f:
+        f.write(NOTES)
+    if version_key(version) >= (0, 2, 5):
+        site = os.path.join(home, "Projects/website")
+        for name, target in [("pictures", "../../Pictures"),
+                             ("budget.xlsx", "../../Documents/budget-2026.xlsx"),
+                             ("old-theme.css", "../archive/theme.css")]:
+            link = os.path.join(site, name)
+            os.symlink(target, link)
+            changed.append(link)
+    for path in changed + [os.path.join(home, "Projects/website")]:
+        os.utime(path, (MTIME, MTIME), follow_symlinks=False)
+
+
+def new_files(home):
+    """Files that appear while tudi runs, for "Recent files". They keep old
+    modification dates, as copies and archives often do."""
+    for rel, size in [("Documents/Reports/invoice-1042.pdf", 96_000),
+                      ("Downloads/boarding-pass.pdf", 210_000),
+                      ("Downloads/team-photo.jpg", 3_400_000),
+                      ("Documents/travel-plan.odt", 58_000)]:
+        p = os.path.join(home, rel)
+        with open(p, "wb") as f:
+            f.truncate(size)
+        os.utime(p, (MTIME, MTIME))
+
+
+# Applications offered by "Open With": (id, name, icon, types).
+APPS = [
+    ("viewer", "Document Viewer", "x-office-document", "application/pdf;"),
+    ("browser", "Web Browser", "web-browser", "application/pdf;text/html;"),
+    ("draw", "Drawing", "applications-graphics", "application/pdf;image/png;"),
+    ("editor", "Text Editor", "accessories-text-editor", "text/plain;text/markdown;"),
+    ("photos", "Photos", "image-x-generic", "image/png;image/jpeg;"),
+]
+
+
+def demo_apps(d):
+    os.makedirs(d)
+    for app, name, icon, types in APPS:
+        with open(os.path.join(d, f"demo-{app}.desktop"), "w") as f:
+            f.write(f"[Desktop Entry]\nType=Application\nName={name}\nIcon={icon}\n"
+                    f"Exec=true %U\nMimeType={types}\n")
+    with open(os.path.join(d, "mimeapps.list"), "w") as f:
+        f.write("[Default Applications]\napplication/pdf=demo-viewer.desktop\n")
+    subprocess.run(["update-desktop-database", d], check=True)
+
+
 # Folders on the bookmarks bar (written to bookmarks.toml, no toasts).
 BOOKMARKS = ["Documents", "Projects/website", "Pictures", "Downloads"]
 
@@ -142,6 +236,40 @@ def scripts(version, home, out):
             (f"wait 800; {bookmarks}; nav {h}/Documents; newtab {h}/Projects; wait 400; "
              f"tab 0; wait 600; shot {out}/{version}-2.png; quit", {"lang": "ja"}),
         ]
+    visits = "; ".join(f"open {h}/{d}" for d in BOOKMARKS + ["Projects", "Documents/Reports"])
+    site = f"{h}/Projects/website"
+    shot = f"shot {out}/{version}"
+    if version == "readme":
+        return [(f"wait 800; {visits}; nav {h}/Pictures; newtab {site}; newtab {h}/Documents; "
+                 f"tab 1; wait 600; preview on; wait 600; type notes; wait 2500; {shot}.png; quit",
+                 {})]
+    if version == "0.2.0":
+        return [
+            # Preview pane with rendered Markdown, clickable path bar.
+            (f"wait 800; {visits}; nav {site}; wait 600; preview on; wait 600; type notes; "
+             f"wait 2500; {shot}.png; quit", {}),
+            # Name conflict: replace, skip or keep both.
+            (f"wait 800; {visits}; nav {h}/Downloads; wait 500; "
+             f"drop - {h}/Documents/budget-2026.xlsx ctrl; wait 1500; "
+             f"drop - {h}/Documents/budget-2026.xlsx ctrl; wait 1500; "
+             f"{shot}-2.png; quit", {}),
+        ]
+    if version == "0.2.5":
+        return [(f"wait 800; {visits}; nav {site}; wait 1200; {shot}.png; quit", {})]
+    if version == "0.2.6":
+        # The daemon scans first; files that appear later are "recent".
+        return [(f"wait 800; {visits}; nav {h}; search x; wait 6000; nav {h}/Documents; "
+                 f"wait 9000; nav {h}/Documents/Reports; wait 1500; nav {h}/Downloads; wait 1500; "
+                 f"nav {h}/Documents; wait 3000; recent; wait 3000; dump; {shot}.png; quit",
+                 {"later": (12, new_files)})]
+    if version == "0.2.7":
+        return [(f"wait 800; {visits}; nav {h}/Documents/Reports; wait 600; type annual; "
+                 f"wait 400; openwithother; wait 2000; {shot}.png; quit", {})]
+    if version == "0.2.8":
+        return [(f"wait 800; {visits}; nav {h}/Documents/Reports; wait 600; type annual; "
+                 f"wait 400; openwith; wait 1500; popshot {out}/{version}.png; quit", {}),
+                (f"wait 800; {visits}; nav {h}/Documents/Reports; wait 600; type annual; "
+                 f"wait 400; shiftmenu 0; wait 2000; {shot}-2.png; quit", {})]
     raise SystemExit(f"no screenshot script for {version}")
 
 
@@ -155,6 +283,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tudi-shots-", ignore_cleanup_errors=True) as tmp:
         real_home = os.path.join(tmp, "home")
         demo_home(real_home)
+        apps = os.path.join(tmp, "applications")
+        demo_apps(apps)
+        if version_key(version) >= (0, 2, 0):
+            demo_extras(real_home, version)
         for n, (script, opts) in enumerate(scripts(version, home, out)):
             run = os.path.join(tmp, f"run{n}")
             env = dict(os.environ)
@@ -186,17 +318,28 @@ def main():
             if "lang" in opts:
                 with open(os.path.join(run, "config/tudi/config.toml"), "w") as f:
                     f.write(f'[ui]\nlanguage = "{opts["lang"]}"\n')
-            # No real disks in the tree: plain Unix volume monitor, and the
-            # usual mount points emptied.
+            # No real disks in the tree: plain Unix volume monitor, and only
+            # the system folders are mounted in the sandbox (tudi also reads
+            # /proc/self/mountinfo, which lists every disk mounted there).
             env["GIO_USE_VOLUME_MONITOR"] = "unix"
-            sandbox = ["bwrap", "--dev-bind", "/", "/", "--tmpfs", "/home",
-                       "--tmpfs", "/media", "--tmpfs", "/run/media", "--tmpfs", "/mnt",
-                       "--bind", real_home, home, "--bind", ROOT, ROOT]
+            env["XDG_DATA_DIRS"] = "/usr/local/share:/usr/share"
+            sandbox = ["bwrap", "--unshare-pid", "--proc", "/proc", "--dev-bind", "/dev", "/dev"]
+            for d in ["usr", "etc", "var", "sys", "tmp", "run/dbus", "run/udev"]:
+                sandbox += ["--bind", f"/{d}", f"/{d}"]
+            for d in ["bin", "sbin", "lib", "lib64"]:
+                sandbox += ["--symlink", f"usr/{d}", f"/{d}"]
+            sandbox += ["--tmpfs", "/home",
+                        "--bind", apps, "/usr/share/applications",
+                        "--bind", real_home, home, "--bind", ROOT, ROOT, "--bind", out, out]
             bindir = os.path.dirname(binary)
             if bindir.startswith("/home/"):
                 sandbox += ["--bind", bindir, bindir]
+            if "later" in opts:
+                delay, change = opts["later"]
+                threading.Timer(delay, change, [real_home]).start()
+            log = None if os.environ.get("TUDI_SHOTS_VERBOSE") else subprocess.DEVNULL
             subprocess.run(sandbox + [os.path.join(ROOT, "scripts/headless.sh"), home],
-                           env=env, stdout=subprocess.DEVNULL, check=False)
+                           env=env, stdout=log, check=False)
             # The index daemon outlives the window: stop this run's.
             subprocess.run(["pkill", "-f", os.path.join(bindir, "tudi-indexd")], check=False)
     for f in sorted(os.listdir(out)):
