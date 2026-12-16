@@ -1160,7 +1160,7 @@ msgid "these files"
 msgstr "这些文件"
 
 msgid "Always use for {}"
-msgstr "以后 {} 都用它打开"
+msgstr "以后 {}都用它打开"
 
 msgid "Default"
 msgstr "默认"
@@ -1173,6 +1173,18 @@ msgstr "无法设为默认：{}"
 
 msgid ".{} files"
 msgstr ".{} 文件"
+
+msgid "Make It the Default for {}"
+msgstr "把选的应用设为 {}的默认"
+
+msgid "Default for {}"
+msgstr "{}的默认应用"
+
+msgid "Set as Default"
+msgstr "设为默认"
+
+msgid "Too many file types selected"
+msgstr "选中的文件类型太多"
 
 msgid "Opens with"
 msgstr "默认打开方式"

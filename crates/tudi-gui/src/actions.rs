@@ -601,25 +601,6 @@ impl Browser {
             group.add_action(&a);
         };
         add("open", |b| b.open_selected());
-        add("open-with-other", |b| {
-            if let Some(c) = crate::open_with::choice(b.selection_types()) {
-                crate::open_with::show_chooser(b, b.selected_paths(), c);
-            }
-        });
-        {
-            let a = gio::SimpleAction::new("open-with", Some(glib::VariantTy::STRING));
-            let w = Rc::downgrade(self);
-            a.connect_activate(move |_, id| {
-                let (Some(b), Some(id)) = (w.upgrade(), id.and_then(|v| v.get::<String>())) else {
-                    return;
-                };
-                match crate::open_with::app_by_id(&id) {
-                    Some(app) => crate::open_with::launch(&app, &b.selected_paths(), &b.window),
-                    None => tracing::warn!("no application {id}"),
-                }
-            });
-            group.add_action(&a);
-        }
         add("open-tab", |b| {
             if let Some(p) = b.selected_paths().into_iter().next() {
                 b.open_in_new_tab(&p);
@@ -662,30 +643,105 @@ impl Browser {
             .collect()
     }
 
-    /// "Open With" submenu: the applications for the selection, the
-    /// default first and marked, then the chooser.
-    pub(crate) fn open_with_menu(&self) -> gio::Menu {
+    /// "Open With" submenu: a check that makes the application picked next
+    /// the default, the applications for the selection (the default first
+    /// and marked), then the chooser. Its actions ("openwith.*") are made
+    /// anew for each menu, so the check always starts off. Returns the menu
+    /// and the check, which goes in its "always" place.
+    pub(crate) fn open_with_menu(self: &Rc<Self>) -> (gio::Menu, Option<gtk::Widget>) {
+        use crate::open_with;
+        let group = gio::SimpleActionGroup::new();
+        let always = gio::SimpleAction::new_stateful("always", None, &false.to_variant());
+        group.add_action(&always);
+        let checked = move || always.state().and_then(|v| v.get::<bool>()) == Some(true);
+        let checked = Rc::new(checked);
+
+        let app = gio::SimpleAction::new("app", Some(glib::VariantTy::STRING));
+        let (w, c) = (Rc::downgrade(self), checked.clone());
+        app.connect_activate(move |_, id| {
+            let (Some(b), Some(id)) = (w.upgrade(), id.and_then(|v| v.get::<String>())) else {
+                return;
+            };
+            let Some(app) = open_with::app_by_id(&id) else {
+                tracing::warn!("no application {id}");
+                return;
+            };
+            let paths = b.selected_paths();
+            if c() {
+                open_with::make_default(&b, &app, &paths, b.selection_types());
+            }
+            open_with::launch(&app, &paths, &b.window);
+        });
+        group.add_action(&app);
+
+        let other = gio::SimpleAction::new("other", None);
+        let w = Rc::downgrade(self);
+        other.connect_activate(move |_, _| {
+            if let Some(b) = w.upgrade() {
+                let mode = open_with::Mode::Open { always: checked() };
+                open_with::choose(&b, b.selected_paths(), b.selection_types(), mode);
+            }
+        });
+        group.add_action(&other);
+        self.window.insert_action_group("openwith", Some(&group));
+
         let menu = gio::Menu::new();
-        let apps = gio::Menu::new();
-        if let Some(c) = crate::open_with::choice(self.selection_types()) {
+        let mut custom: Option<gtk::Widget> = None;
+        if let Some(c) = open_with::choice(self.selection_types()) {
+            if !c.apps.is_empty() {
+                let what = open_with::what(&self.selected_paths(), &c.types);
+                let check = gio::Menu::new();
+                let it = gio::MenuItem::new(None, None);
+                it.set_attribute_value("custom", Some(&"always".to_variant()));
+                check.append_item(&it);
+                let text = fill(&tr("Make It the Default for {}"), &[&what]);
+                let button = gtk::CheckButton::with_label(&text);
+                button.set_action_name(Some("openwith.always"));
+                button.add_css_class("tudi-menu-check");
+                custom = Some(button.upcast());
+                menu.append_section(None, &check);
+            }
+            let apps = gio::Menu::new();
             for (i, app) in c.apps.iter().enumerate() {
                 let Some(id) = app.id() else { continue };
-                let it = gio::MenuItem::new(
-                    Some(&crate::open_with::label(app, c.default == Some(i))),
-                    None,
-                );
-                it.set_action_and_target_value(Some("file.open-with"), Some(&id.to_variant()));
+                let it =
+                    gio::MenuItem::new(Some(&open_with::label(app, c.default == Some(i))), None);
+                it.set_action_and_target_value(Some("openwith.app"), Some(&id.to_variant()));
                 apps.append_item(&it);
             }
+            menu.append_section(None, &apps);
         }
-        menu.append_section(None, &apps);
         let other = gio::Menu::new();
-        other.append(
-            Some(&tr("Other Application…")),
-            Some("file.open-with-other"),
-        );
+        other.append(Some(&tr("Other Application…")), Some("openwith.other"));
         menu.append_section(None, &other);
-        menu
+        (menu, custom)
+    }
+
+    /// A right click in the list or the grid: the context menu, or with
+    /// Shift on a file the dialog that sets its default application.
+    pub(crate) fn right_click(
+        self: &Rc<Self>,
+        pos: Option<u32>,
+        widget: &gtk::Widget,
+        x: f64,
+        y: f64,
+        mods: gdk::ModifierType,
+    ) {
+        if let Some(p) = pos
+            && mods.contains(gdk::ModifierType::SHIFT_MASK)
+        {
+            if !self.tab().pane_sel.is_selected(p) {
+                self.tab().pane_sel.select_item(p, true);
+            }
+            let types = self.selection_types();
+            // Folders keep the menu: their default is the file manager.
+            if !types.contains(crate::open_with::FOLDER) {
+                let mode = crate::open_with::Mode::SetDefault;
+                crate::open_with::choose(self, self.selected_paths(), types, mode);
+                return;
+            }
+        }
+        self.file_menu(pos, widget, x, y);
     }
 
     /// Open every selected item: the first folder is entered, files open
@@ -772,6 +828,7 @@ impl Browser {
             it
         };
         let menu = gio::Menu::new();
+        let mut custom = Vec::new();
         if pos.is_some() {
             let one_folder = {
                 let tab = self.tab();
@@ -781,7 +838,9 @@ impl Browser {
             };
             let open = gio::Menu::new();
             open.append_item(&item(tr("Open"), "file.open", "Return"));
-            open.append_submenu(Some(&tr("Open With")), &self.open_with_menu());
+            let (apps, check) = self.open_with_menu();
+            custom.extend(check.map(|c| ("always", c)));
+            open.append_submenu(Some(&tr("Open With")), &apps);
             if one_folder {
                 open.append_item(&item(tr("Open in New Tab"), "file.open-tab", ""));
             }
@@ -842,7 +901,7 @@ impl Browser {
             info.append_item(&item(tr("Folder Properties"), "file.folder-properties", ""));
             menu.append_section(None, &info);
         }
-        crate::menu::popup_at(widget, menu.upcast_ref(), x, y);
+        crate::menu::popup_with(widget, menu.upcast_ref(), x, y, &custom);
     }
 
     // ------------------------------------------------------------ drag out

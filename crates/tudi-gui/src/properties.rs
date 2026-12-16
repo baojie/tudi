@@ -33,6 +33,8 @@ struct Facts {
     owner: String,
     group: String,
     category: crate::icons::Kind,
+    /// Content type of a file (not a folder, not a broken link).
+    content_type: Option<String>,
 }
 
 enum Msg {
@@ -96,6 +98,9 @@ fn facts(p: &Path) -> Option<Facts> {
         owner: id_name("/etc/passwd", meta.uid()),
         group: id_name("/etc/group", meta.gid()),
         category,
+        content_type: (!is_dir && !broken)
+            .then(|| crate::open_with::sniff(p))
+            .flatten(),
     })
 }
 
@@ -344,9 +349,8 @@ pub fn show(b: &Rc<Browser>, paths: Vec<PathBuf>) {
                             link.set_text(t);
                             link_row.set_visible(true);
                         }
-                        if !first.is_dir && !first.broken {
-                            let t = crate::open_with::content_type(first.name.as_bytes(), false);
-                            let a = gtk::gio::AppInfo::default_for_type(&t, false);
+                        if let Some(t) = &first.content_type {
+                            let a = gtk::gio::AppInfo::default_for_type(t, false);
                             app.set_text(&a.map_or_else(
                                 || tr("No default application"),
                                 |a| a.display_name().to_string(),

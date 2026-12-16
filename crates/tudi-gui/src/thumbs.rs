@@ -343,7 +343,13 @@ pub fn build_grid(
         click.connect_pressed(move |g, _, x, y| {
             if let (Some(item), Some(cell)) = (wi.upgrade(), wc.upgrade()) {
                 g.set_state(gtk::EventSequenceState::Claimed);
-                f(Some(item.position()), cell.upcast_ref(), x, y);
+                f(
+                    Some(item.position()),
+                    cell.upcast_ref(),
+                    x,
+                    y,
+                    g.current_event_state(),
+                );
             }
         });
         cell.add_controller(click);
@@ -384,7 +390,7 @@ pub fn build_grid(
             .any(|c| c.has_css_class(CELL_CLASS));
         if !on_cell {
             g.set_state(gtk::EventSequenceState::Claimed);
-            on_menu(None, &w, x, y);
+            on_menu(None, &w, x, y, g.current_event_state());
         }
     });
     grid.add_controller(click);

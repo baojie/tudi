@@ -43,6 +43,19 @@ fn scrolling(w: &gtk::Widget) {
 /// Show `menu` at (`x`, `y`) in `widget`'s coordinates. The popover is
 /// unparented when closed.
 pub fn popup_at(widget: &impl IsA<gtk::Widget>, menu: &gio::MenuModel, x: f64, y: f64) {
+    popup_with(widget, menu, x, y, &[]);
+}
+
+/// [`popup_at`] with widgets of our own in the menu: each takes the place
+/// of the item whose "custom" attribute is its name. (A plain check item
+/// closes the menu when clicked; a `GtkCheckButton` put in does not.)
+pub fn popup_with(
+    widget: &impl IsA<gtk::Widget>,
+    menu: &gio::MenuModel,
+    x: f64,
+    y: f64,
+    custom: &[(&str, gtk::Widget)],
+) {
     // List views and scrolled windows never present popover children (their
     // `size_allocate` does not call `gtk_popover_present`), so a popover
     // parented to them stays invisible: anchor it to the first ancestor that
@@ -58,6 +71,11 @@ pub fn popup_at(widget: &impl IsA<gtk::Widget>, menu: &gio::MenuModel, x: f64, y
     }
     let widget = &parent;
     let pop = gtk::PopoverMenu::from_model(Some(menu));
+    for (name, child) in custom {
+        if !pop.add_child(child, name) {
+            tracing::warn!("menu: no place for {name}");
+        }
+    }
     pop.set_parent(widget);
     pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
     pop.set_has_arrow(false);

@@ -164,7 +164,7 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
             "openwith" => {
                 // Dev only: the "Open With" submenu on its own.
                 let w: gtk::Widget = b.tab().pane_view.clone().upcast();
-                let m = b.open_with_menu();
+                let (m, check) = b.open_with_menu();
                 // Popovers are not in window shots: print the entries.
                 for s in 0..m.n_items() {
                     let Some(sec) = m.item_link(s, "section") else {
@@ -178,7 +178,8 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
                         println!("open with: {label}");
                     }
                 }
-                crate::menu::popup_at(&w, m.upcast_ref(), 300.0, 120.0);
+                let custom: Vec<_> = check.map(|c| ("always", c)).into_iter().collect();
+                crate::menu::popup_with(&w, m.upcast_ref(), 300.0, 120.0, &custom);
             }
             "setdefault" => {
                 // Dev only: what "Always use for …" does, without launching.
@@ -191,9 +192,19 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
                 }
             }
             "openwithother" => {
-                if let Some(c) = crate::open_with::choice(b.selection_types()) {
-                    crate::open_with::show_chooser(&b, b.selected_paths(), c);
-                }
+                let mode = crate::open_with::Mode::Open { always: false };
+                crate::open_with::choose(&b, b.selected_paths(), b.selection_types(), mode);
+            }
+            "shiftmenu" => {
+                let w: gtk::Widget = b.tab().pane_view.clone().upcast();
+                let shift = gtk::gdk::ModifierType::SHIFT_MASK;
+                b.right_click(arg.parse().ok(), &w, 300.0, 120.0, shift);
+            }
+            "press" => {
+                // Dev only: click the visible button or menu item that
+                // shows this text.
+                let hit = find_button(b.window.upcast_ref(), arg);
+                println!("press {arg}: {}", hit.is_some_and(|w| w.activate()));
             }
             "menuat" => {
                 // Dev only: the background menu at a height in the list.
@@ -312,6 +323,12 @@ fn step(b: Rc<Browser>, queue: Queue, delay: Duration) {
             "previewbelow" => b.set_preview_below(arg != "off"),
             "tile" => b.toggle_tile(),
             "shot" => screenshot(&b, Path::new(arg)),
+            // Window shots leave popovers (menus) out.
+            "popshot" => {
+                if let Some(p) = open_popover(b.window.upcast_ref()) {
+                    render_to(&p, Path::new(arg));
+                }
+            }
             "quit" => {
                 b.window.application().unwrap().quit();
                 return;
@@ -450,7 +467,20 @@ fn dump(b: &Browser) {
 }
 
 fn screenshot(b: &Browser, out: &Path) {
-    let w = &b.window;
+    render_to(&b.window, out);
+}
+
+/// The open popover under `w`, if any.
+fn open_popover(w: &gtk::Widget) -> Option<gtk::Popover> {
+    if let Some(p) = w.downcast_ref::<gtk::Popover>()
+        && p.is_mapped()
+    {
+        return Some(p.clone());
+    }
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| open_popover(&c))
+}
+
+fn render_to(w: &(impl IsA<gtk::Widget> + IsA<gtk::Native>), out: &Path) {
     let paintable = gtk::WidgetPaintable::new(Some(w));
     let snap = gtk::Snapshot::new();
     paintable.snapshot(&snap, w.width() as f64, w.height() as f64);
@@ -481,4 +511,27 @@ fn focus_desc(b: &Browser) -> String {
         None
     }
     format!("{} {:?}", w.type_().name(), first_label(&w))
+}
+
+/// The mapped button, menu item or list row under `w` that shows `text`.
+fn find_button(w: &gtk::Widget, text: &str) -> Option<gtk::Widget> {
+    if w.is_mapped()
+        && let Some(l) = w.downcast_ref::<gtk::Label>()
+        && l.text() == text
+    {
+        return std::iter::successors(w.parent(), |p| p.parent()).find(|p| {
+            p.is::<gtk::Button>()
+                || p.is::<gtk::CheckButton>()
+                || p.is::<gtk::ListBoxRow>()
+                || p.css_name() == "modelbutton"
+        });
+    }
+    let mut c = w.first_child();
+    while let Some(child) = c {
+        if let Some(hit) = find_button(&child, text) {
+            return Some(hit);
+        }
+        c = child.next_sibling();
+    }
+    None
 }

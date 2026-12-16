@@ -173,9 +173,23 @@ default for the selection's types in the user's `mimeapps.list` (GIO's
 `set_as_default_for_type`, the same file every desktop uses). The
 properties dialog shows a file's default application ("Opens with").
 
-The type is guessed from the name only, never by reading the file, so a
-file without a telling name is offered the applications for
-`application/octet-stream` (plain "Open" still lets GIO sniff it). GIO
+The submenu starts with a check box, "Make It the Default for .pdf
+files": tick it, then pick an application, and the files open in it and
+it becomes the default. It is a real `GtkCheckButton` put in the menu
+(`menu.rs::popup_with`), because a menu's own check items close the menu.
+Its state lives in an action group made for each menu ("openwith"), so
+it always starts off; it carries over to "Other Application…".
+
+`Shift`+right-click on a file skips the menu and opens the same dialog
+to set the default only ("Set as Default"; nothing is opened). On a
+folder or empty space it is a plain right click.
+
+The menu guesses the type from the name only, never by reading the file,
+so a file without a telling name is offered the applications for
+`application/octet-stream`. The dialog, and setting a default, go by the
+type GIO finds from the content: one file of each guessed type is looked
+at on a thread, and after 1 s without an answer the guess stands. The
+properties dialog reads it on its own thread. GIO
 reads the application database on a thread at startup; menus and the
 dialog then query it from memory.
 

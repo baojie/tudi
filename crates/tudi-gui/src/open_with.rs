@@ -7,7 +7,7 @@
 //! thread at startup, and afterwards answers from memory.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -20,6 +20,22 @@ use crate::i18n::{fill, tr};
 /// (the intersection would be slow to compute and almost always empty).
 const MAX_TYPES: usize = 8;
 
+/// The content type of folders.
+pub const FOLDER: &str = "inode/directory";
+
+/// How long to wait for a file's real type before going by its name (a
+/// dead network mount never answers).
+const SNIFF_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// What the chooser does with the application picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Open the files; `always`: the "Always use for …" check starts on.
+    Open { always: bool },
+    /// Only make it the default.
+    SetDefault,
+}
+
 /// Load GIO's application database off the main thread.
 pub fn warm_up() {
     std::thread::spawn(|| {
@@ -30,12 +46,55 @@ pub fn warm_up() {
 /// The content type of an item, from its name alone.
 pub fn content_type(name: &[u8], is_dir: bool) -> String {
     if is_dir {
-        return "inode/directory".to_string();
+        return FOLDER.to_string();
     }
     let name = String::from_utf8_lossy(name);
     gio::content_type_guess(Some(name.as_ref()), None::<&[u8]>)
         .0
         .to_string()
+}
+
+/// The content type GIO goes by when it opens the file: name and content.
+/// Reads the file, so never on the main thread.
+pub fn sniff(path: &Path) -> Option<String> {
+    gio::File::for_path(path)
+        .query_info(
+            "standard::content-type",
+            gio::FileQueryInfoFlags::NONE,
+            gio::Cancellable::NONE,
+        )
+        .ok()?
+        .content_type()
+        .map(|t| t.to_string())
+}
+
+/// The types a default is set for. The name alone can be wrong (a text
+/// file without an extension), and then the default would go to a type
+/// the file is not opened by: look at one file of each guessed type on a
+/// thread, and keep the guesses if that takes too long.
+async fn real_types(paths: &[PathBuf], guessed: BTreeSet<String>) -> BTreeSet<String> {
+    if guessed.len() > MAX_TYPES || guessed.contains(FOLDER) {
+        return guessed;
+    }
+    let mut seen = BTreeSet::new();
+    let sample: Vec<PathBuf> = paths
+        .iter()
+        .filter(|p| {
+            let name = p.file_name().unwrap_or_default();
+            seen.insert(content_type(name.as_encoded_bytes(), false))
+        })
+        .cloned()
+        .collect();
+    let job = gio::spawn_blocking(move || {
+        sample
+            .iter()
+            .map(|p| sniff(p))
+            .collect::<Option<BTreeSet<String>>>()
+    });
+    match glib::future_with_timeout(SNIFF_TIMEOUT, job).await {
+        Ok(Ok(Some(types))) if !types.is_empty() => types,
+        _ => guessed,
+    }
 }
 
 /// The applications for a selection, default first.
@@ -141,10 +200,13 @@ pub fn describe(t: &str) -> String {
 /// What "Always use for …" covers: the extension all the files share
 /// (GIO's type descriptions follow the system language, not tudi's), else
 /// the type's description.
-fn what(paths: &[PathBuf], types: &[String]) -> String {
+pub fn what(paths: &[PathBuf], types: &[String]) -> String {
     let ext = |p: &PathBuf| p.extension().map(|e| e.to_string_lossy().to_lowercase());
     match (types, paths.first().and_then(ext)) {
-        (_, Some(e)) if paths.iter().all(|p| ext(p).as_ref() == Some(&e)) => {
+        (_, Some(e))
+            if !types.iter().any(|t| t == FOLDER)
+                && paths.iter().all(|p| ext(p).as_ref() == Some(&e)) =>
+        {
             fill(&tr(".{} files"), &[&e])
         }
         ([t], _) => describe(t),
@@ -194,12 +256,50 @@ pub fn set_default(app: &gio::AppInfo, types: &[String]) -> Result<(), glib::Err
     Ok(())
 }
 
+/// [`set_default`] with a toast that says how it went.
+fn set_default_toast(b: &Browser, app: &gio::AppInfo, types: &[String], what: &str) {
+    match set_default(app, types) {
+        Ok(()) => b.toast(&fill(&tr("{} now opens {}"), &[&app.display_name(), &what])),
+        Err(e) => b.toast(&fill(&tr("Cannot set the default: {}"), &[&e])),
+    }
+}
+
+/// Make `app` the default for these files (`guessed`: their types by name).
+pub fn make_default(
+    b: &Rc<Browser>,
+    app: &gio::AppInfo,
+    paths: &[PathBuf],
+    guessed: BTreeSet<String>,
+) {
+    let (b, app, paths) = (b.clone(), app.clone(), paths.to_vec());
+    glib::spawn_future_local(async move {
+        let types: Vec<String> = real_types(&paths, guessed).await.into_iter().collect();
+        set_default_toast(&b, &app, &types, &what(&paths, &types));
+    });
+}
+
+/// Find the files' types, then show the chooser.
+pub fn choose(b: &Rc<Browser>, paths: Vec<PathBuf>, guessed: BTreeSet<String>, mode: Mode) {
+    let b = b.clone();
+    glib::spawn_future_local(async move {
+        match choice(real_types(&paths, guessed).await) {
+            Some(c) => show_chooser(&b, paths, c, mode),
+            None => b.toast(&tr("Too many file types selected")),
+        }
+    });
+}
+
 /// The chooser: every application, those for this type first. Opens the
 /// selection with the chosen one and, if asked, makes it the default.
-pub fn show_chooser(b: &Rc<Browser>, paths: Vec<PathBuf>, choice: Choice) {
+fn show_chooser(b: &Rc<Browser>, paths: Vec<PathBuf>, choice: Choice, mode: Mode) {
+    let only_default = mode == Mode::SetDefault;
     let what = what(&paths, &choice.types);
     let dialog = adw::Dialog::builder()
-        .title(tr("Open With"))
+        .title(if only_default {
+            fill(&tr("Default for {}"), &[&what])
+        } else {
+            tr("Open With")
+        })
         .content_width(420)
         .content_height(520)
         .build();
@@ -208,7 +308,11 @@ pub fn show_chooser(b: &Rc<Browser>, paths: Vec<PathBuf>, choice: Choice) {
     header.set_show_end_title_buttons(false);
     header.set_show_start_title_buttons(false);
     let cancel = gtk::Button::with_label(&tr("Cancel"));
-    let open = gtk::Button::with_label(&tr("Open"));
+    let open = gtk::Button::with_label(&if only_default {
+        tr("Set as Default")
+    } else {
+        tr("Open")
+    });
     open.add_css_class("suggested-action");
     open.set_sensitive(false);
     header.pack_start(&cancel);
@@ -232,6 +336,8 @@ pub fn show_chooser(b: &Rc<Browser>, paths: Vec<PathBuf>, choice: Choice) {
         .build();
     body.append(&scroll);
     let always = gtk::CheckButton::with_label(&fill(&tr("Always use for {}"), &[&what]));
+    always.set_active(only_default || mode == Mode::Open { always: true });
+    always.set_visible(!only_default);
     body.append(&always);
     toolbar.set_content(Some(&body));
     dialog.set_child(Some(&toolbar));
@@ -323,12 +429,11 @@ pub fn show_chooser(b: &Rc<Browser>, paths: Vec<PathBuf>, choice: Choice) {
                 return;
             };
             if always.is_active() {
-                match set_default(app, &types) {
-                    Ok(()) => b.toast(&fill(&tr("{} now opens {}"), &[&app.display_name(), &what])),
-                    Err(e) => b.toast(&fill(&tr("Cannot set the default: {}"), &[&e])),
-                }
+                set_default_toast(&b, app, &types, &what);
             }
-            launch(app, &paths, &b.window);
+            if !only_default {
+                launch(app, &paths, &b.window);
+            }
             dialog.close();
         }
     };
@@ -384,6 +489,24 @@ mod tests {
         assert_eq!(what(&[p("/a/x.PDF"), p("/b/y.pdf")], &pdf), ".pdf files");
         let both = v(&["image/jpeg", "image/png"]);
         assert_eq!(what(&[p("x.jpg"), p("y.png")], &both), "these files");
+        // A folder named like a file is still a folder.
+        let dir = v(&[FOLDER]);
+        assert_ne!(what(&[p("conf.d")], &dir), ".d files");
+    }
+
+    #[test]
+    fn content_decides_when_the_name_says_nothing() {
+        let dir = std::env::temp_dir().join(format!("tudi-sniff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("plainwords");
+        std::fs::write(&f, "just some words\n").unwrap();
+        assert_eq!(
+            content_type(b"plainwords", false),
+            "application/octet-stream"
+        );
+        assert_eq!(sniff(&f).as_deref(), Some("text/plain"));
+        assert_eq!(sniff(&dir.join("gone")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

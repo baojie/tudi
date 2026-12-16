@@ -936,3 +936,22 @@ through `sh` / `python3`; `.desktop` files through `gio launch`.
   cache is invalidated (an application installed while tudi runs) the
   next query reads the desktop files again on the main thread; that is
   rare and short, and is accepted.
+
+## ADR-045: The default application is set by Shift+right-click or a check in "Open With", for the type found from the content
+
+- **Context.** The maintainer (2026-12-15): "shift右键选择一个文件，应该是
+  选择默认打开应用。右键菜单选择应用的时候，可以有一个勾选选择这个应用为默认应用".
+  ADR-044 hid this behind "Other Application…". It also took the type
+  from the name alone: for a text file without an extension the default
+  would go to `application/octet-stream`, while opening the file looks at
+  its content and goes by `text/plain`, so the choice had no effect.
+- **Decision.** `Shift`+right-click on a file opens the chooser in a mode
+  that only sets the default. The "Open With" submenu has a check box
+  that makes the next pick the default. Before a default is set, the type
+  is read on a thread (`open_with::real_types`, 1 s limit, then the name
+  decides). Folders are left out of `Shift`+right-click: their default is
+  the desktop's file manager.
+- **Consequences.** The default applies to what double-click uses. In the
+  submenu itself, the list and the "(default)" mark still go by the name.
+  The check is never remembered, so a later pick does not change the
+  default by accident.

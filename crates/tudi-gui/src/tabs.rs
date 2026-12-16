@@ -111,9 +111,9 @@ impl Tab {
             let pane_sel = gtk::MultiSelection::new(Some(pane.clone()));
             let wanted: Wanted = Rc::default();
             let (bw, tw) = (b.clone(), me.clone());
-            let on_menu: pane::MenuFn = Rc::new(move |pos, w, x, y| {
+            let on_menu: pane::MenuFn = Rc::new(move |pos, w, x, y, mods| {
                 if let (Some(b), Some(t)) = (bw.upgrade(), tw.upgrade()) {
-                    b.with_tab(&t, |b| b.file_menu(pos, w, x, y));
+                    b.with_tab(&t, |b| b.right_click(pos, w, x, y, mods));
                 }
             });
             let (bw, tw) = (b.clone(), me.clone());
@@ -147,9 +147,9 @@ impl Tab {
             let (col_header, sort_buttons) = (header.widget.clone(), header.buttons.clone());
             let grid_bound = crate::thumbs::GridBound::default();
             let (bw, tw) = (b.clone(), me.clone());
-            let grid_menu: pane::MenuFn = Rc::new(move |pos, w, x, y| {
+            let grid_menu: pane::MenuFn = Rc::new(move |pos, w, x, y, mods| {
                 if let (Some(b), Some(t)) = (bw.upgrade(), tw.upgrade()) {
-                    b.with_tab(&t, |b| b.file_menu(pos, w, x, y));
+                    b.with_tab(&t, |b| b.right_click(pos, w, x, y, mods));
                 }
             });
             let grid_view =

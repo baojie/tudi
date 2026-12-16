@@ -79,6 +79,10 @@ const CSS: &str = "
 .tudi-details > row:selected .tudi-col { border-left-color: alpha(white, 0.25); }
 .tudi-details > row { padding: 0; min-height: 0; }
 .tudi-details .tudi-row { padding: 2px 12px; }
+/* A check box in a menu: libadwaita draws none there until it is ticked. */
+popover.menu .tudi-menu-check { margin: 8px 12px 6px 9px; }
+popover.menu .tudi-menu-check check { min-width: 14px; min-height: 14px; margin-right: 6px; padding: 1px; border-radius: 4px; box-shadow: inset 0 0 0 2px alpha(currentColor, 0.35); }
+popover.menu .tudi-menu-check check:checked { background-color: @accent_bg_color; color: @accent_fg_color; box-shadow: none; }
 .tudi-status { padding: 3px 12px; font-size: smaller; }
 .tudi-expander { opacity: 0.7; }
 .tudi-tree > row { padding: 2px 6px; min-height: 0; }

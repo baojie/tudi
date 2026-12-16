@@ -559,7 +559,7 @@ pub struct WantedQueue {
 /// Build the details `ListView`.
 /// Right-click handler: the row position (or `None` for empty space), the
 /// widget clicked, and the click coordinates in it.
-pub type MenuFn = Rc<dyn Fn(Option<u32>, &gtk::Widget, f64, f64)>;
+pub type MenuFn = Rc<dyn Fn(Option<u32>, &gtk::Widget, f64, f64, gtk::gdk::ModifierType)>;
 
 /// Files dropped on a row: its position, the paths, the modifiers held.
 pub type RowDropFn = Rc<dyn Fn(u32, Vec<std::path::PathBuf>, gtk::gdk::ModifierType) -> bool>;
@@ -584,7 +584,13 @@ pub fn build_view(
         click.connect_pressed(move |g, _, x, y| {
             if let (Some(item), Some(row)) = (wi.upgrade(), wr.upgrade()) {
                 g.set_state(gtk::EventSequenceState::Claimed);
-                f(Some(item.position()), row.upcast_ref(), x, y);
+                f(
+                    Some(item.position()),
+                    row.upcast_ref(),
+                    x,
+                    y,
+                    g.current_event_state(),
+                );
             }
         });
         row.add_controller(click);
@@ -667,7 +673,7 @@ pub fn build_view(
             .any(|c| c.has_css_class(ROW_CLASS));
         if !on_row {
             g.set_state(gtk::EventSequenceState::Claimed);
-            on_menu(None, &w, x, y);
+            on_menu(None, &w, x, y, g.current_event_state());
         }
     });
     view.add_controller(click);
