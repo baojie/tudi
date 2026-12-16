@@ -77,7 +77,8 @@ const CSS: &str = "
    dim-label opacity halves it, hence the stronger alpha). */
 .tudi-details > row .tudi-col { margin: -2px 0 -2px -1px; padding: 2px 0; border-left: 1px solid alpha(currentColor, 0.22); }
 .tudi-details > row:selected .tudi-col { border-left-color: alpha(white, 0.25); }
-.tudi-details > row { padding: 2px 12px; min-height: 0; }
+.tudi-details > row { padding: 0; min-height: 0; }
+.tudi-details .tudi-row { padding: 2px 12px; }
 .tudi-status { padding: 3px 12px; font-size: smaller; }
 .tudi-expander { opacity: 0.7; }
 .tudi-tree > row { padding: 2px 6px; min-height: 0; }
