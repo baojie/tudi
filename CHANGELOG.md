@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.8 — 2026-12-15
+
+- `Shift`+right-click a file to choose its default application; nothing
+  is opened.
+- Right-click → "Open With" has a check box, "Make It the Default for
+  .pdf files": tick it, then pick an application, and it opens the file
+  and becomes the default.
+- Fix: setting a default for a file whose name does not tell its type
+  (no extension) now sets it for the type the file really has. The
+  properties dialog shows the default by the real type too.
+- Fix: a right click on the thin edge between two rows opened the
+  folder's menu instead of the file's.
+
 ## 0.2.7 — 2026-12-14
 
 - Right-click a file: "Open With" lists the applications that can open

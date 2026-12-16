@@ -5,6 +5,12 @@ list of changes is in [`CHANGELOG.md`](../CHANGELOG.md). Screenshots are
 made with `scripts/screenshots.py` from a demo home folder in a sandbox,
 so they show no real files.
 
+## 0.2.8 — 2026-12-15
+
+- `Shift`+right-click a file sets its default application, and
+  right-click → "Open With" has a check box to make the application you
+  pick the default.
+
 ## 0.2.7 — 2026-12-14
 
 - Right-click → "Open With": pick the application, see which one is the
